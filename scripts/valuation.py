@@ -14,7 +14,7 @@ For each ticker:
        – Life Insurance : EPS capitalisation (Ke)
        – Asset Mgmt     : Justified P/B (60%) + Earnings Cap (40%)
        – PE/Alternatives: NAV × 1.10 premium; fallback EPS/Ke
-       – Capital Markets: EV/EBITDA @ 22×
+       – Capital Markets: EV/EBITDA @ 16×
        – Other fin.     : DDM + EPV + Residual Income
        – Non-financial  : DCF + DDM + EPV (3-model blend)
   • US / Intl  → DCF where profitable, else analyst consensus, output in USD ($)
@@ -42,6 +42,9 @@ from pathlib import Path
 import openpyxl
 from openpyxl.styles import Font, Alignment, PatternFill
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import signals as _signals   # single source of the signal rule (2026-10-27)
+
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
@@ -60,6 +63,17 @@ LOGS_DIR.mkdir(exist_ok=True)
 DISCORD_WEBHOOK = os.getenv("FTSE_VALUATION_DISCORD_WEBHOOK")
 
 # ── Logging ───────────────────────────────────────────────────────────────────
+LOG_MAX_BYTES = 5 * 1024 * 1024   # rotate valuation_run.log above 5 MB (keeps one .1 file)
+
+def _rotate_log():
+    """If the log has grown past LOG_MAX_BYTES, move it to valuation_run.log.1
+    (replacing any older .1) so the live log starts fresh. Max ~10 MB on disk."""
+    try:
+        if LOG_FILE.exists() and LOG_FILE.stat().st_size > LOG_MAX_BYTES:
+            os.replace(LOG_FILE, LOG_FILE.with_name(LOG_FILE.name + ".1"))
+    except OSError as e:
+        print(f"WARN: could not rotate {LOG_FILE.name}: {e}")
+
 def log(msg: str):
     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     line = f"[{ts}] {msg}"
@@ -85,6 +99,29 @@ WACC_DEFAULT     = 0.09
 GROWTH_5Y        = 0.05
 TERMINAL_GROWTH  = 0.025
 PE_MULTIPLE      = 15           # conservative normalised P/E for EPV
+# Discount-rate inputs, shared by estimate_wacc() and estimate_ke() so the two
+# can never drift apart. Quarterly review: at each scheduled review rf is set
+# to market (rounded to 0.1pp); between reviews a 0.5pp move triggers an update.
+# Review 2026-11-06: UK 10yr gilt 5.42% (5 Nov), US 10yr Treasury 4.84-4.89%.
+#   Previous: 0.050 UK / 0.046 US (set 2026-07-21: gilt 5.04%, UST 4.60%).
+# ERP held at 5.0%: not trimmed to offset higher rf. Next review: Jan 2027.
+RF_UK            = 0.054        # UK 10yr gilt
+RF_US            = 0.049        # US 10yr Treasury
+ERP              = 0.05         # equity risk premium
+# Lease-adjusted FCF (2026-10-27). Under IFRS 16 lease principal repayments sit
+# in financing cash flow, so OCF - capex overstated FCF for lease-heavy names
+# (WTB, BRBY, JD, VOD, airlines, retailers) while EPV (post-IFRS 16 EPS) already
+# bore the lease cost. Yahoo has no lease-repayment cash-flow line, so the proxy
+# is the balance-sheet "Current Capital Lease Obligation" (principal due in the
+# next 12 months), deducted from each year's FCF. Set False to switch off.
+LEASE_ADJUST_FCF = True
+# FCF outlier year (2026-11-16). A year below FCF_OUTLIER_LOW or above
+# FCF_OUTLIER_HIGH x the mean of the other two is an outlier (same bounds as
+# the EPS safeguard). "flag": mean unchanged, Investigate reason only.
+# "median": use the median of the three years when an outlier is present.
+FCF_OUTLIER_MODE = "flag"
+FCF_OUTLIER_LOW  = 0.5   # separate lines so build_site.py can read them
+FCF_OUTLIER_HIGH = 2.0
 GBP_USD          = 1.34         # fallback — script reads live rate from Assumptions!B3
 EUR_GBP          = 0.845        # fallback — script fetches live rate from yfinance (EURGBP=X)
 
@@ -116,29 +153,71 @@ FIN_TICKER_MAP = {
     "SLA.L":  "Life Insurance",  "LGEN.L": "Life Insurance",
     "PHX.L":  "Life Insurance",  "JUP.L":  "Asset Management",
     "MNG.L":  "Asset Management","SDR.L":  "Asset Management",
-    "ICG.L":  "PE/Alternatives", "3IN.L":  "PE/Alternatives",
+    "ICG.L":  "Asset Management", "3IN.L":  "PE/Alternatives",  # ICG moved 2026-11-03: fee earner, not a NAV vehicle
     "LSE.L":  "Capital Markets",
+    # Investment trusts / closed-end vehicles — valued on NAV discount, not P/B
+    "FCIT.L": "Closed-end vehicle",
+    "SMT.L":  "Closed-end vehicle",  # Scottish Mortgage
+    "ATT.L":  "Closed-end vehicle",  # Alliance Trust
+    "BRGR.L": "Closed-end vehicle",  # Brunner
+    # Added 2026-07-21. Both carry Sub-Sector "Closed-end vehicle" on col O of the
+    # Tickers sheet but were absent here, so get_fin_subsector() fell through to the
+    # industry map and resolved them to Asset Management. They were being valued on
+    # justified P/B + earnings cap instead of NAV less discount.
+    # NB: III.L is 3i Group. Do not confuse with 3IN.L (3i Infrastructure) above,
+    # which is correctly classified PE/Alternatives.
+    "III.L":  "Closed-end vehicle",  # 3i Group
+    "PSH.L":  "Closed-end vehicle",  # Pershing Square Holdings
+    # Added 2026-07-23. Same fall-through bug as the 2026-07-21 batch: both are
+    # investment trusts tagged Asset Management, so they were valued on justified
+    # P/B + earnings cap. PCT capitalised its tech-gain-inflated EPS at Ke and spiked
+    # to a bogus Strong Buy (blend £16.26 vs ~655p). ALW is the Alliance Trust/Witan
+    # merger, so the live ticker is ALW.L; the older ATT.L above is its predecessor.
+    "PCT.L":  "Closed-end vehicle",  # Polar Capital Technology Trust
+    "ALW.L":  "Closed-end vehicle",  # Alliance Witan (ex Alliance Trust + Witan)
 }
 
 # All financial display sub-sectors
 FIN_DISPLAY_SECTORS = {
     "Banks", "General Insurance", "Life Insurance",
     "Asset Management", "PE/Alternatives", "Capital Markets",
-    "Insurance", "Financial Services",
+    "Insurance", "Financial Services", "Closed-end vehicle",
 }
 
 # Sectors where FCF / DCF is not meaningful — use specialist financial models instead
 SKIP_DCF_SECTORS = FIN_DISPLAY_SECTORS
 
-# Bank-specific model constants
-BANK_G1              = 0.035    # near-term dividend growth for banks
-BANK_G2              = 0.025    # terminal growth (matches TERMINAL_GROWTH)
-BANK_EM_PREMIUM      = {"HSBA.L": 0.010, "STAN.L": 0.010}   # extra country risk
-BANK_MULTIPLIERS     = {"LLOY.L": 0.92, "BARC.L": 0.95}      # structural risk haircuts
-BANK_WEIGHTS         = {"ddm": 0.45, "pb": 0.35, "epv": 0.20}
+# ── Financial blend (2026-11-03) ───────────────────────────────────────────────
+# Banks, insurers and asset managers are valued on the same three-component
+# pattern as non-financials, fully automatic (no per-stock manual inputs):
+#   book : excess return on book (banks only). Justified P/B =
+#          1 + (ROE - Ke) / (Ke - g), clamped [0.3, 3.0], with ROE = EPS / book.
+#   ddm  : cash dividend x (1 + g) / (Ke - g). Same dividend input chain as
+#          non-financials. Buybacks deliberately excluded (strict value lens;
+#          the profit that funds them is already in book and earnings).
+#   ern  : EPS / Ke, forward EPS else trailing, with the same safeguard as the
+#          non-financial EPV (dropped if trailing <= 0 or forward/trailing outside
+#          0.5x-2x). When dropped, a forward-EPS version feeds the forward signal.
+# Book is not used for insurers or asset managers: IFRS 17 understates insurer
+# equity (LGEN, ADM trade at ~8x book) and asset managers' value is not on the
+# balance sheet. Replaces val_banks / GI / Life / AM, the Sub-Sector
+# earnings-anchored blend, the col Q EPS overrides and the LLOY/BARC haircuts.
+FIN_BLEND_WEIGHTS = {
+    "Banks":             {"book": 0.40, "ddm": 0.30, "ern": 0.30},
+    "General Insurance": {"ddm": 0.50, "ern": 0.50},
+    "Life Insurance":    {"ddm": 0.70, "ern": 0.30},
+    "Asset Management":  {"ddm": 0.50, "ern": 0.50},
+}
+FIN_SHORT = {"Banks": "Bank", "General Insurance": "GI",
+             "Life Insurance": "Life", "Asset Management": "AM"}
+BANK_EM_PREMIUM = {"HSBA.L": 0.010, "STAN.L": 0.010}   # extra country risk on Ke
 
 # Capital Markets EV/EBITDA multiple
-CM_EV_EBITDA         = 22.0
+# 2026-07-22: cut 22.0 -> 16.0. The old 22x was above where exchange/data names
+# actually trade (LSEG ~14.6x on statutory EBITDA), so it stamped a Strong Buy on
+# the whole sector by default. 16x gives a modest quality premium without baking in
+# an aggressive re-rating. Revisit as company-specific if adding true peer compounders.
+CM_EV_EBITDA         = 16.0
 
 # FCF-to-earnings conversion by sector (for fallback FCF estimate)
 FCF_CONVERSION = {
@@ -180,39 +259,6 @@ SKIP_DDM_SECTORS = {"Basic Materials", "Energy"}
 SECTOR_BETA_FLOOR = {
     "Energy":           1.10,
     "Basic Materials":  1.10,
-}
-
-# ──────────────────────────────────────────────────────────────────────────────
-# FINANCIAL-SECTOR MODEL FIX (2026-04-30)
-# ──────────────────────────────────────────────────────────────────────────────
-# Adds an earnings-anchored secondary method to financial-sector valuations,
-# blended with the existing book-anchored method using weights driven by a
-# new Sub-Sector classification (entered on the Tickers sheet, col O).
-#
-# See: vault/Projects/eToro & Investing/Reference/
-#      Model Fix Plan - Asset-Light Specialists in Financial Sectors.md
-#      valuation.py Implementation - Financial Sector Model Fix.md
-
-# Justified P/E table keyed by (Sub-Sector, Display Sector / Fin-Subsector)
-JUSTIFIED_PE = {
-    ("Capital-heavy traditional", "Banks"):              9.0,
-    ("Mixed",                     "Banks"):             11.0,
-    ("Capital-heavy traditional", "General Insurance"): 10.0,
-    ("Mixed",                     "General Insurance"): 13.0,
-    ("Asset-light specialist",    "General Insurance"): 14.0,
-    ("Capital-heavy traditional", "Life Insurance"):    10.0,
-    ("Mixed",                     "Life Insurance"):    12.0,
-    ("Capital-heavy traditional", "Asset Management"):  10.0,
-    ("Mixed",                     "Asset Management"):  12.0,
-    ("Asset-light specialist",    "Asset Management"):  13.0,
-}
-
-# Blend weights: (book_weight, earnings_weight). Must sum to 1.0.
-SUB_SECTOR_BLEND_WEIGHTS = {
-    "Capital-heavy traditional": (0.80, 0.20),
-    "Mixed":                     (0.50, 0.50),
-    "Asset-light specialist":    (0.20, 0.80),
-    # "Closed-end vehicle" intentionally absent — stays excluded by build_site.
 }
 
 # Allowed Blend Override values for non-financial tickers (col P of Tickers sheet).
@@ -310,6 +356,17 @@ def apply_archetype_blend(dcf_v, ddm_v, epv_v, archetype: str) -> tuple:
     if not usable:
         return np.nan, f"Archetype:{archetype}:NoData"
 
+    # Weight redistribution (changed 2026-10-14): DDM never gains weight. When
+    # DCF or EPV drops out, its weight moves to the other of the two; DDM keeps
+    # its archetype weight. Previously all weights renormalised, so a low-payout
+    # dividend could carry 50% (MKS: DDM 57p vs price 413p -> bogus Strong Sell).
+    # DDM only takes the whole blend when neither DCF nor EPV is usable.
+    ddm_part   = [(n, v, w) for n, v, w in usable if n == "ddm"]
+    other_part = [(n, v, w) for n, v, w in usable if n != "ddm"]
+    if ddm_part and other_part:
+        ddm_w   = ddm_part[0][2]
+        other_t = sum(w for _, _, w in other_part)
+        usable  = ddm_part + [(n, v, w * (1 - ddm_w) / other_t) for n, v, w in other_part]
     total_weight = sum(w for _, _, w in usable)
     blended = sum(val * w for _, val, w in usable) / total_weight
     weight_str = "/".join(f"{n}:{w*100/total_weight:.0f}%" for n, _, w in usable)
@@ -322,6 +379,27 @@ def read_gbp_usd(wb) -> float:
         return float(val) if val else GBP_USD
     except Exception:
         return GBP_USD
+
+# ── Fetch live GBP/USD and store it in Assumptions!B3 ───────────────────────
+def refresh_gbp_usd(wb) -> float:
+    """Fetch GBP/USD live from Yahoo (GBPUSD=X). If it looks sane (1.0-1.8),
+    write it into Assumptions!B3 so the workbook formulas, the JSON cache and
+    every dashboard use the same current rate. If the fetch fails, keep the
+    last value already in B3."""
+    try:
+        rate = yf.Ticker("GBPUSD=X").fast_info.last_price
+        if rate and 1.0 < rate < 1.8:
+            rate = round(float(rate), 4)
+            ws = wb["Assumptions"]
+            ws["B3"].value = rate
+            ws["C3"].value = f"Source: Yahoo GBPUSD=X (live) {datetime.now():%Y-%m-%d %H:%M}"
+            log(f"GBP/USD = {rate:.4f} (live, written to Assumptions!B3)")
+            return rate
+    except Exception as e:
+        log(f"GBP/USD live fetch failed: {e}")
+    rate = read_gbp_usd(wb)
+    log(f"GBP/USD = {rate} (from Assumptions!B3 - live fetch unavailable)")
+    return rate
 
 # ── Fetch live EUR/GBP rate from yfinance ────────────────────────────────────
 def fetch_eur_gbp() -> float:
@@ -377,7 +455,7 @@ def load_tickers(wb) -> list[dict]:
             "in_watchlist":     str(row[10] or "").strip(),     # K
             "sub_sector":       sub_sector,                     # O — financial-sector classification
             "blend_override":   blend_override,                 # P — non-financial blend override
-            "eps_override_gbp": eps_override_gbp,                # Q — manual underlying EPS in GBP
+            "eps_override_gbp": eps_override_gbp,                # Q — no longer used (2026-11-03)
         })
     n_sub = sum(1 for t in tickers if t["sub_sector"])
     n_ovr = sum(1 for t in tickers if t["blend_override"])
@@ -387,13 +465,30 @@ def load_tickers(wb) -> list[dict]:
     return tickers
 
 # ── FCF helper ────────────────────────────────────────────────────────────────
-def get_fcf_per_share(stock: yf.Ticker, sector: str, shares: float, eps: float) -> tuple:
+def _lease_principal_proxy(stock) -> float:
+    """Next-12-month lease principal (reporting currency), 0 if unavailable.
+    See LEASE_ADJUST_FCF."""
+    try:
+        bs = stock.balance_sheet
+        if bs is None or bs.empty or "Current Capital Lease Obligation" not in bs.index:
+            return 0.0
+        s = bs.loc["Current Capital Lease Obligation"].dropna()
+        v = float(s.iloc[0]) if len(s) else 0.0
+        return abs(v) if v == v else 0.0
+    except Exception:
+        return 0.0
+
+
+def get_fcf_per_share(stock: yf.Ticker, sector: str, shares: float, eps: float,
+                      lease_adjust: bool = False) -> tuple:
     """
-    Returns (fcf_per_share, method, years_used)
+    Returns (fcf_per_share, method, years_used, outlier_ratio)
     method: 'primary' | 'fallback' | 'skip'
+    outlier_ratio: the most extreme year / mean-of-the-other-years ratio when
+    it falls outside FCF_OUTLIER_LOW..HIGH, else None (2026-11-16).
     """
     if sector in SKIP_DCF_SECTORS:
-        return np.nan, "skip", 0
+        return np.nan, "skip", 0, None
     try:
         cf = stock.cashflow
         if cf is None or cf.empty:
@@ -402,22 +497,62 @@ def get_fcf_per_share(stock: yf.Ticker, sector: str, shares: float, eps: float) 
         capex_label = next((l for l in cf.index if "capital" in l.lower() and "expenditure" in l.lower()), None)
         if not ocf_label:
             raise ValueError("OCF row not found")
-        ocf_vals   = cf.loc[ocf_label].dropna().values[:3]
-        capex_vals = cf.loc[capex_label].dropna().values[:3] if capex_label else np.zeros(len(ocf_vals))
-        if len(ocf_vals) == 0:
+        # Years aligned by date (fixed 2026-10-14: OCF and capex were taken
+        # independently with dropna(), so a missing year could pair mismatched
+        # periods).
+        ocf_s      = cf.loc[ocf_label].dropna().iloc[:3]
+        if len(ocf_s) == 0:
             raise ValueError("No OCF values")
-        fcf_vals = ocf_vals[:len(capex_vals)] - np.abs(capex_vals[:len(ocf_vals)])
+        ocf_vals   = ocf_s.values
+        capex_vals = (cf.loc[capex_label].reindex(ocf_s.index).fillna(0).values
+                      if capex_label else np.zeros(len(ocf_vals)))
+        # FCF to equity (fixed 2026-10-14): the DCF discounts at a CAPM cost of
+        # equity and never deducts debt, so cash flow must be after interest.
+        # Where interest paid is classified in financing (most UK names: HBR, NG,
+        # BATS, IMB, SHEL, GSK...), OCF is pre-interest and overstated equity
+        # value. Deduct it. Where interest sits in operating cash flow (BP, UU)
+        # it is already deducted, so the Cff row is absent and nothing changes.
+        # Net interest: interest received classified in investing (Cfi) is
+        # likewise missing from OCF, so add it back. Net-cash companies (CNA)
+        # are not penalised for gross interest paid.
+        int_label  = next((l for l in cf.index if "interest paid" in l.lower()
+                           and "cff" in l.lower()), None)
+        rec_label  = next((l for l in cf.index if "interest received" in l.lower()
+                           and "cfi" in l.lower()), None)
+        int_vals   = (np.abs(cf.loc[int_label].reindex(ocf_s.index).fillna(0).values)
+                      if int_label else np.zeros(len(ocf_vals)))
+        rec_vals   = (np.abs(cf.loc[rec_label].reindex(ocf_s.index).fillna(0).values)
+                      if (rec_label and int_label) else np.zeros(len(ocf_vals)))
+        fcf_vals = ocf_vals - np.abs(capex_vals) - int_vals + rec_vals
         if any(fcf_vals < 0) or shares <= 0:
             raise ValueError("Negative FCF")
-        fcf_norm = np.mean(fcf_vals) / shares
-        return fcf_norm, "primary", len(fcf_vals)
+        fcf_mean = np.mean(fcf_vals)
+        # Outlier-year test (2026-11-16): each year against the mean of the others.
+        outlier = None
+        if len(fcf_vals) >= 3:
+            ratios = [fcf_vals[k] / np.mean(np.delete(fcf_vals, k)) for k in range(len(fcf_vals))]
+            worst = min(ratios, key=lambda r: min(r, 1 / r) if r > 0 else 0)
+            if worst < FCF_OUTLIER_LOW or worst > FCF_OUTLIER_HIGH:
+                outlier = round(float(worst), 2)
+                if FCF_OUTLIER_MODE == "median":
+                    fcf_mean = float(np.median(fcf_vals))
+        # Lease adjustment on the AVERAGE, IFRS (FTSE) reporters only: US GAAP
+        # already keeps operating-lease payments inside OCF. Applied after the
+        # negative-year check so one weak year does not flip the stock onto the
+        # EPS fallback (HBR, AAL in testing).
+        if LEASE_ADJUST_FCF and lease_adjust:
+            fcf_mean -= _lease_principal_proxy(stock)
+            if fcf_mean <= 0:
+                raise ValueError("Non-positive lease-adjusted FCF")
+        fcf_norm = fcf_mean / shares
+        return fcf_norm, "primary", len(fcf_vals), outlier
     except Exception:
         pass
     # Fallback: EPS × conversion ratio
     ratio = FCF_CONVERSION.get(sector)
     if ratio and eps and eps > 0:
-        return eps * ratio, "fallback", 0
-    return np.nan, "skip", 0
+        return eps * ratio, "fallback", 0, None
+    return np.nan, "skip", 0, None
 
 # ── DCF valuation ─────────────────────────────────────────────────────────────
 def dcf_value(fcf: float, wacc: float, g1: float = GROWTH_5Y, g2: float = TERMINAL_GROWTH) -> float:
@@ -427,6 +562,70 @@ def dcf_value(fcf: float, wacc: float, g1: float = GROWTH_5Y, g2: float = TERMIN
     terminal = fcf * (1 + g1) ** 5 * (1 + g2) / (wacc - g2)
     pv += terminal / (1 + wacc) ** 5
     return pv
+
+# ── Reverse DCF (implied expectations) ────────────────────────────────────────
+# Added 2026-07-23. Diagnostic only — does NOT feed the Signal. Inverts dcf_value()
+# to answer "what 5yr FCF growth does today's price imply?", then grades that
+# against a benchmark. Best coverage on profitable-but-expensive names the forward
+# models punt to skip/Analyst Consensus (AMD, UMC, Meta, Tesla). Pre-profit names
+# with no positive FCF cannot be inverted and return NaN by design.
+REVDCF_G_LOW   = -0.30   # implied-growth search floor
+REVDCF_G_HIGH  =  0.60   # implied-growth search ceiling
+REVDCF_HURDLE  =  0.10   # fallback plausibility benchmark when no consensus/history
+REVDCF_TOL     =  1e-4   # bisection tolerance, as a fraction of price
+
+def reverse_dcf_growth(price: float, fcf: float, wacc: float,
+                       g2: float = TERMINAL_GROWTH) -> float:
+    """
+    Invert dcf_value(): find the 5yr explicit growth g1 that makes the forward
+    DCF equal today's price, holding FCF per share, WACC and terminal growth
+    fixed. price and fcf must be in the SAME currency/units.
+
+    Returns implied g1 as a decimal (e.g. 0.12 = 12%), clamped to
+    [REVDCF_G_LOW, REVDCF_G_HIGH], or np.nan if inputs are unusable.
+    dcf_value is monotonically increasing in g1, so a bisection is exact.
+    """
+    if not (fcf and fcf > 0 and price and price > 0 and wacc and wacc > g2):
+        return np.nan
+    lo, hi = REVDCF_G_LOW, REVDCF_G_HIGH
+    v_lo = dcf_value(fcf, wacc, lo, g2)
+    v_hi = dcf_value(fcf, wacc, hi, g2)
+    if price <= v_lo:            # priced below even the floor-growth value
+        return REVDCF_G_LOW
+    if price >= v_hi:            # priced above the ceiling-growth value
+        return REVDCF_G_HIGH
+    for _ in range(100):
+        mid = (lo + hi) / 2.0
+        v = dcf_value(fcf, wacc, mid, g2)
+        if abs(v - price) < REVDCF_TOL * price:
+            return mid
+        if v < price:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2.0
+
+def classify_reverse_dcf(implied_g: float, benchmark_g: float | None,
+                         g2: float = TERMINAL_GROWTH) -> str:
+    """
+    Grade the market-implied growth against a benchmark. The caller supplies
+    benchmark_g via a cascade: analyst consensus growth first, else the
+    company's trailing FCF/earnings growth, else None (falls back to a fixed
+    hurdle here). Returns a short verdict for the diagnostic column.
+    """
+    if implied_g is None or np.isnan(implied_g):
+        return "n/a"
+    if implied_g <= g2:
+        return "Prices ~no growth"          # market pricing flat/decline → cheap
+    ref = benchmark_g if (benchmark_g and not np.isnan(benchmark_g)
+                          and benchmark_g > 0) else REVDCF_HURDLE
+    if implied_g <= ref * 0.7:
+        return "Cheap vs expectations"
+    if implied_g <= ref * 1.3:
+        return "In line"
+    if implied_g <= max(ref * 2.0, 0.20):
+        return "Demanding"
+    return "Priced for perfection"
 
 # ── DDM valuation ─────────────────────────────────────────────────────────────
 def ddm_value(div: float, wacc: float, g2: float = TERMINAL_GROWTH) -> float:
@@ -450,8 +649,8 @@ def estimate_wacc(beta: float, is_ftse: bool, sector: str | None = None) -> floa
     floor for commodity cyclicals whose measured beta is unstable. See
     SECTOR_BETA_FLOOR comment for rationale. The cap at 2.5 is unchanged.
     """
-    rf   = 0.049 if is_ftse else 0.045  # UK 10yr / US 10yr (updated Q2 2026: US 10yr ~4.44%)
-    erp  = 0.05                          # equity risk premium
+    rf   = RF_UK if is_ftse else RF_US
+    erp  = ERP
     floor = SECTOR_BETA_FLOOR.get(sector or "", 0.5)
     wacc = rf + max(floor, min(beta or 1.0, 2.5)) * erp
     return round(wacc, 4)
@@ -463,8 +662,8 @@ def estimate_ke(beta: float, is_ftse: bool) -> float:
     Leverage in banks/insurers is operational, not a capital-structure choice,
     so blending in a cost-of-debt would understate the required return.
     """
-    rf  = 0.049 if is_ftse else 0.045  # US 10yr updated Q2 2026: ~4.44%
-    erp = 0.05
+    rf  = RF_UK if is_ftse else RF_US
+    erp = ERP
     return round(rf + max(0.5, min(beta or 1.0, 2.5)) * erp, 4)
 
 # ── Determine financial sub-sector ───────────────────────────────────────────
@@ -508,91 +707,6 @@ def get_eps_3yr_avg(stock: yf.Ticker, fallback_eps) -> float:
         return float(fallback_eps) if fallback_eps and not np.isnan(float(fallback_eps or np.nan)) else np.nan
 
 
-# ── Normalised EPS for the earnings-anchored method (fail-closed) ────────────
-def get_normalised_eps(stock: yf.Ticker, fallback_eps) -> tuple:
-    """
-    Returns (eps_norm, status) where:
-      status = "ok"          → eps_norm is a clean 3yr average
-      status = "fail:negavg" → 3yr avg is <=0 (depressed/loss-making)
-      status = "fail:depressed" → latest year < 50% of 3yr avg (mark-to-market hit)
-      status = "fail:thin"   → fewer than 2 surviving years
-      status = "fail:nodata" → no income statement
-    On any "fail:*" status, eps_norm is np.nan and the caller MUST fall back to
-    100% book-anchored valuation.
-    """
-    try:
-        inc = stock.income_stmt
-        if inc is None or inc.empty:
-            return np.nan, "fail:nodata"
-        eps_label = next(
-            (l for l in inc.index if "diluted" in l.lower() and "eps" in l.lower()), None
-        )
-        if eps_label is None:
-            eps_label = next((l for l in inc.index if "eps" in l.lower()), None)
-        if eps_label is None:
-            return np.nan, "fail:nodata"
-        vals = inc.loc[eps_label].iloc[:3].dropna()
-        # Drop negative years (one-off losses) — methodology says exclude them
-        vals_pos = vals[vals > 0]
-        if len(vals_pos) < 2:
-            return np.nan, "fail:thin"
-        eps_norm = float(np.mean(vals_pos))
-        if eps_norm <= 0:
-            return np.nan, "fail:negavg"
-        # Fail-closed if latest year is < 50% of average (depressed report)
-        latest = float(vals.iloc[0]) if len(vals) > 0 else 0.0
-        if latest > 0 and latest < 0.5 * eps_norm:
-            return np.nan, "fail:depressed"
-        return eps_norm, "ok"
-    except Exception:
-        # Last-resort: trailing EPS if positive
-        if fallback_eps and not np.isnan(float(fallback_eps or np.nan)) and float(fallback_eps) > 0:
-            return float(fallback_eps), "ok"
-        return np.nan, "fail:nodata"
-
-
-# ── Earnings-anchored valuation: eps_norm × justified P/E ────────────────────
-def val_earnings_anchored(eps_norm: float, sub_sector: str, sector: str) -> tuple:
-    """
-    Returns (value, method_label).
-    sector is the financial DISPLAY sector ('Banks' / 'General Insurance' /
-    'Life Insurance' / 'Asset Management') — NOT yfinance's broad sector.
-    """
-    if not (eps_norm and not np.isnan(eps_norm) and eps_norm > 0):
-        return np.nan, "EarnAnch:NoEPS"
-    if not sub_sector:
-        return np.nan, "EarnAnch:NoSubSector"
-    pe = JUSTIFIED_PE.get((sub_sector, sector))
-    if pe is None:
-        return np.nan, f"EarnAnch:NoPE({sub_sector[:3]}/{sector[:6]})"
-    return eps_norm * pe, f"EarnAnch:{pe:.0f}x"
-
-
-# ── Apply Sub-Sector blend (book vs earnings) ────────────────────────────────
-def apply_subsector_blend(book_target: float, earn_target: float,
-                          sub_sector: str, current_method: str) -> tuple:
-    """
-    Returns (blended_target, method_label_suffix).
-    If sub_sector is unknown or earn_target is NaN, falls back to 100% book.
-    """
-    if not sub_sector or sub_sector == "Closed-end vehicle":
-        return book_target, current_method
-    weights = SUB_SECTOR_BLEND_WEIGHTS.get(sub_sector)
-    if weights is None:
-        return book_target, current_method
-    bw, ew = weights
-    if (earn_target is None or (isinstance(earn_target, float) and np.isnan(earn_target))
-            or earn_target <= 0):
-        # Fail-closed: 100% book + flag
-        flag = "EA:Unreliable" if sub_sector == "Asset-light specialist" else "EA:NoEPS"
-        return book_target, f"{current_method}+{flag}"
-    if book_target is None or (isinstance(book_target, float) and np.isnan(book_target)):
-        # Book missing — use 100% earnings (rare path)
-        return earn_target, f"{current_method}+EA:Only"
-    blended = bw * book_target + ew * earn_target
-    return blended, f"{current_method}+EA({bw:.0%}/{ew:.0%})"
-
-
 # ── Apply Blend Override (replaces site-repo blend_overrides.json) ────────────
 def apply_blend_override(target: float, override: str,
                           dcf_v, ddm_v, epv_v,
@@ -624,116 +738,93 @@ def apply_blend_override(target: float, override: str,
 # FINANCIAL SECTOR VALUATION MODELS
 # ══════════════════════════════════════════════════════════════════════════════
 
-def val_banks(yf_ticker: str, ke: float, div: float, roe: float,
-              book: float, eps3: float) -> tuple:
-    """
-    Three-method bank valuation.
-    Returns (ddm_val, pb_val, epv_val, blended_target, method_label)
+def val_financial_blend(fin_subsector: str, ke: float, book: float, div: float,
+                        trail_eps: float, fwd_eps: float) -> tuple:
+    """Banks / General Insurance / Life Insurance / Asset Management (2026-11-03).
+    All inputs in GBP per share. ke already includes any EM premium.
+    Returns (components {book, ddm, ern}, target, method_label, forward_target, forward_label).
+    See FIN_BLEND_WEIGHTS for the rules."""
+    g = TERMINAL_GROWTH
+    weights = FIN_BLEND_WEIGHTS[fin_subsector]
+    short = FIN_SHORT[fin_subsector]
 
-    Method 1 — Two-stage DDM at Ke  (weight 45%)
-    Method 2 — P/B Excess Returns   (weight 35%)
-      justified_pb = 1 + (ROE − Ke) / (Ke − g),  clamped [0.3, 3.0]
-    Method 3 — Earnings capitalisation on 3yr avg EPS / Ke  (weight 20%)
-    """
-    g1 = BANK_G1
-    g2 = BANK_G2
-    # Apply EM country-risk premium on top of Ke for HSBC / Standard Chartered
-    ke_adj = ke + BANK_EM_PREMIUM.get(yf_ticker, 0.0)
+    def _ok(v):
+        return v is not None and not (isinstance(v, float) and np.isnan(v)) and v > 0
 
-    # Method 1: Two-stage DDM
-    if div and div > 0 and ke_adj > g2:
-        pv_divs  = sum(div * (1 + g1)**t / (1 + ke_adj)**t for t in range(1, 6))
-        div5     = div * (1 + g1)**5
-        terminal = (div5 * (1 + g2)) / (ke_adj - g2)
-        ddm_val  = pv_divs + terminal / (1 + ke_adj)**5
+    def _components(eps):
+        c = {"book": np.nan, "ddm": np.nan, "ern": np.nan}
+        if ke > g:
+            if "book" in weights and _ok(book) and _ok(eps):
+                roe = eps / book
+                c["book"] = book * max(0.3, min(3.0, 1 + (roe - ke) / (ke - g)))
+            if _ok(div):
+                c["ddm"] = div * (1 + g) / (ke - g)
+        if _ok(eps) and ke > 0:
+            c["ern"] = eps / ke
+        return c
+
+    def _blend(c):
+        usable = {k: w for k, w in weights.items() if _ok(c.get(k))}
+        if not usable:
+            return np.nan, f"Fin:{short}:NoData"
+        tw = sum(usable.values())
+        tgt = sum(c[k] * w for k, w in usable.items()) / tw
+        lbl = "/".join(f"{k}:{w * 100 / tw:.0f}%" for k, w in usable.items())
+        return float(tgt), f"Fin:{short}({lbl})"
+
+    # Earnings safeguard - shared with the non-financial EPV (signals.eps_guard)
+    f_ok = _ok(fwd_eps)
+    if not _signals.eps_guard(fwd_eps, trail_eps)[0]:
+        eps = np.nan
     else:
-        ddm_val = np.nan
+        eps = fwd_eps if f_ok else (trail_eps if _ok(trail_eps) else np.nan)
 
-    # Method 2: P/B Excess Returns
-    if (roe and not np.isnan(roe) and book and not np.isnan(book)
-            and book > 0 and ke_adj > g2):
-        justified_pb = max(0.3, min(3.0, 1 + (roe - ke_adj) / (ke_adj - g2)))
-        pb_val = justified_pb * book
-    else:
-        pb_val = np.nan
-
-    # Method 3: Earnings capitalisation
-    if eps3 and not np.isnan(eps3) and eps3 > 0 and ke_adj > 0:
-        epv_val = eps3 / ke_adj
-    else:
-        epv_val = np.nan
-
-    # Weighted blend — re-weight if any method is missing
-    candidates = {"ddm": (BANK_WEIGHTS["ddm"], ddm_val),
-                  "pb":  (BANK_WEIGHTS["pb"],  pb_val),
-                  "epv": (BANK_WEIGHTS["epv"], epv_val)}
-    valid = {k: (w, v) for k, (w, v) in candidates.items()
-             if v is not None and not np.isnan(v) and v > 0}
-    if valid:
-        total_w = sum(w for w, _ in valid.values())
-        target  = sum(w * v for w, v in valid.values()) / total_w
-        target *= BANK_MULTIPLIERS.get(yf_ticker, 1.0)
-        methods = "+".join(k.upper() for k in valid)
-    else:
-        target  = np.nan
-        methods = "No Valuation"
-
-    return ddm_val, pb_val, epv_val, target, f"Bank:{methods}"
+    comps = _components(eps)
+    target, label = _blend(comps)
+    fwd_target, fwd_label = np.nan, None
+    if not _ok(eps) and f_ok:
+        fwd_target, fwd_label = _blend(_components(fwd_eps))   # label kept for the 1-model check (2026-11-23)
+    return comps, target, label, fwd_target, fwd_label
 
 
-def val_general_insurance(ke: float, roe: float, book: float) -> tuple:
+def val_investment_trust(stock: "yf.Ticker", shares_outstanding: float,
+                         discount_pct: float = 0.05) -> tuple:
     """
-    P/Tangible Book adjusted for underwriting quality.
-    justified_ptb = (ROE / Ke) + cr_adjustment,  clamped [0.5, 3.0]
-    Combined Ratio not available in yfinance — cr_adjustment defaults to 0.
+    Closed-end vehicle (investment trust) valuation based on NAV per share.
+
+    yfinance's bookValue is unreliable for investment trusts because it uses
+    the balance-sheet share count (which may be pre-split) rather than the
+    actual shares outstanding.  We compute NAV ourselves:
+
+        NAV/share = Total Stockholders' Equity / sharesOutstanding
+
+    A 5% mean-reversion discount is then applied as a conservative fair value —
+    investment trusts should rarely be bought at a premium to NAV.
+
+      Fair value = NAV/share × (1 - discount_pct)
+
+    Returns:
+        (nav_per_share, target, method_label)
+        nav_per_share — computed NAV per share in GBP
+        target        — fair value after discount in GBP
     """
-    if (roe and not np.isnan(roe) and book and not np.isnan(book)
-            and book > 0 and ke > 0):
-        cr_adj        = 0.0   # Combined Ratio unavailable from yfinance
-        justified_ptb = max(0.5, min(3.0, (roe / ke) + cr_adj))
-        val = justified_ptb * book
-        return val, val, f"GI:PTB({justified_ptb:.2f}x)"
-    return np.nan, np.nan, "GI:NoData"
-
-
-def val_life_insurance(ke: float, eps3: float) -> tuple:
-    """
-    Embedded Value not available in yfinance — fall back to EPS / Ke.
-    """
-    if eps3 and not np.isnan(eps3) and eps3 > 0 and ke > 0:
-        val = eps3 / ke
-        return val, f"Life:EPSCap"
-    return np.nan, "Life:NoData"
-
-
-def val_asset_management(ke: float, roe: float, book: float, eps3: float) -> tuple:
-    """
-    Method 1 — Justified P/B  (weight 60%):  (ROE / Ke) × Book,  clamped [0.5, 3.0]
-    Method 2 — Earnings cap   (weight 40%):  EPS_3yr / Ke
-    """
-    # Method 1
-    if (roe and not np.isnan(roe) and book and not np.isnan(book)
-            and book > 0 and ke > 0):
-        justified_pb = max(0.5, min(3.0, roe / ke))
-        pb_val = justified_pb * book
-    else:
-        pb_val = np.nan
-
-    # Method 2
-    epv_val = (eps3 / ke) if (eps3 and not np.isnan(eps3) and eps3 > 0 and ke > 0) else np.nan
-
-    candidates = {"pb": (0.60, pb_val), "epv": (0.40, epv_val)}
-    valid = {k: (w, v) for k, (w, v) in candidates.items()
-             if v is not None and not np.isnan(v) and v > 0}
-    if valid:
-        total_w = sum(w for w, _ in valid.values())
-        target  = sum(w * v for w, v in valid.values()) / total_w
-        methods = "+".join(k.upper() for k in valid)
-    else:
-        target  = np.nan
-        methods = "NoData"
-
-    return pb_val, epv_val, target, f"AM:{methods}"
+    try:
+        bs = stock.balance_sheet
+        equity_row = next(
+            (r for r in ["Common Stock Equity", "Stockholders Equity",
+                         "Total Equity Gross Minority Interest", "Net Tangible Assets"]
+             if r in bs.index), None
+        )
+        if equity_row is None or shares_outstanding is None or shares_outstanding <= 0:
+            return np.nan, np.nan, "CEV:NoData"
+        equity = float(bs.loc[equity_row].iloc[0])
+        if np.isnan(equity) or equity <= 0:
+            return np.nan, np.nan, "CEV:NoData"
+        nav_per_share = equity / shares_outstanding   # GBP (equity in £, shares = count)
+        target = nav_per_share * (1.0 - discount_pct)
+        return nav_per_share, target, f"CEV:NAV-{int(discount_pct*100)}pctDiscount"
+    except Exception:
+        return np.nan, np.nan, "CEV:NoData"
 
 
 def val_pe_alternatives(book: float, ke: float, eps3: float) -> tuple:
@@ -751,8 +842,8 @@ def val_pe_alternatives(book: float, ke: float, eps3: float) -> tuple:
 
 def val_capital_markets(ebitda: float, net_debt: float, shares: float) -> tuple:
     """
-    EV/EBITDA @ 22× for exchange/data businesses with recurring revenue.
-    Target = (EBITDA × 22 − Net Debt) / Shares
+    EV/EBITDA @ CM_EV_EBITDA× for exchange/data businesses with recurring revenue.
+    Target = (EBITDA × CM_EV_EBITDA − Net Debt) / Shares
     """
     if (ebitda and not np.isnan(ebitda) and ebitda > 0
             and shares and not np.isnan(shares) and shares > 0):
@@ -843,6 +934,51 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
         else:
             log(f"  WARNING: unknown currency '{src_currency}' for {yf_t}, treating as GBp")
             return value / 100              # fallback: assume pence
+
+    # ── Dividend fallback (2026-10-14) ────────────────────────────────────────
+    # Yahoo stopped populating `dividendRate` on 2026-10-14, which silently
+    # set DDM to NaN for every ticker and dropped it from all archetype blends
+    # (46 signals flipped in one run). dividendYield x price reproduces the old
+    # dividendRate almost exactly (ULVR 1.656 vs 1.65, IMB 1.685 vs 1.67), so
+    # it is the primary fallback. trailingAnnualDividendRate is the second
+    # fallback; it can arrive in the reporting currency (ULVR in EUR), so it is
+    # converted via financialCurrency. Output is GBP for FTSE, USD otherwise,
+    # matching the dividendRate convention.
+    # Cross-check (added 2026-10-14): Yahoo's dividendYield can be wrong
+    # (LAND.L showed 14.35% vs ~6.5% actual). When yield x price and the
+    # trailing dividend disagree by more than 25%, take the lower of the two.
+    div_source = "dividendRate"
+    if not div_rate:
+        _from_yield = None
+        _dy = info.get("dividendYield")
+        if _dy and _dy > 0 and price:
+            _dy = _dy / 100   # yfinance returns percent (3.5 = 3.5%, 0.89 = 0.89%)
+            _px = _to_gbp(price) if is_ftse else price
+            _from_yield = _dy * _px
+        _from_trail = None
+        _tr = info.get("trailingAnnualDividendRate")
+        if _tr and _tr > 0:
+            _fc = (info.get("financialCurrency") or ("GBP" if is_ftse else "USD"))
+            _from_trail = _to_gbp(_tr, _fc if _fc != "GBp" else "GBP") if is_ftse else _tr
+        if _from_yield and _from_trail:
+            if max(_from_yield, _from_trail) / min(_from_yield, _from_trail) > 1.25:
+                div_rate = min(_from_yield, _from_trail)
+                div_source = (f"min(yield*price={_from_yield:.4f}, "
+                              f"trailing={_from_trail:.4f}) - sources disagree")
+            else:
+                div_rate = _from_yield
+                div_source = "dividendYield*price"
+        elif _from_yield:
+            div_rate = _from_yield
+            div_source = "dividendYield*price"
+        elif _from_trail:
+            div_rate = _from_trail
+            div_source = "trailingAnnualDividendRate"
+        else:
+            div_source = "none"
+    if div_source != "dividendRate":
+        log(f"  {yf_t}: dividend from {div_source} = {div_rate:.4f}")
+
     book_value  = info.get("bookValue")          # used by financial models
     roe         = info.get("returnOnEquity")      # used by financial models
     ebitda      = info.get("ebitda")              # used by Capital Markets model
@@ -851,31 +987,24 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
     net_debt    = total_debt - total_cash
 
     wacc = estimate_wacc(beta, is_ftse, sector)
+    _fcf_rev = np.nan   # FCF per share in output currency, for the reverse DCF
+    fcf_outlier = None  # outlier-year ratio from get_fcf_per_share (2026-11-16)
     ke   = estimate_ke(beta, is_ftse)            # cost of equity for financial stocks
 
     # ── Determine if this is a financial sub-sector stock ─────────────────────
     fin_subsector = get_fin_subsector(yf_t, sector, industry) if is_ftse else None
 
-    # ── Fetch 3-year average EPS (used by financial models) ───────────────────
-    if fin_subsector:
-        eps3 = get_eps_3yr_avg(stock, trail_eps)
-        # Normalised EPS for the earnings-anchored secondary method (2026-04-30 fix).
-        # Fail-closed: negative or depressed inputs return np.nan with a status code.
-        eps_norm, eps_norm_status = get_normalised_eps(stock, trail_eps)
-        # Manual override beats yfinance — for cases where reported EPS is structurally
-        # below underlying (mark-to-market, demergers, etc.). Entered in pence on the
-        # Tickers sheet col Q; load_tickers() already converted to GBP.
-        eps_override_gbp = row.get("eps_override_gbp")
-        if eps_override_gbp and eps_override_gbp > 0:
-            eps_norm = float(eps_override_gbp)
-            eps_norm_status = "ok:override"
-    else:
-        eps3 = np.nan
-        eps_norm, eps_norm_status = np.nan, "skip:not-financial"
-    # Pre-init the GBP-converted normalised EPS — set inside financial branch but
-    # referenced by the return-dict block at the bottom of value_ticker, so
-    # ensure it's always defined.
-    en_gbp = np.nan
+    # ── 3-year average EPS (PE/Alternatives fallback only) ────────────────────
+    eps3 = get_eps_3yr_avg(stock, trail_eps) if fin_subsector else np.nan
+    # Components passed to the Investigate check; the financial blend replaces
+    # these keys with book/ddm/ern (2026-11-03).
+    inv_components = None
+    # Forward (recovery-case) target, added 2026-10-27. Stays NaN unless the
+    # earnings safeguard dropped EPV and forward EPS is usable; then the
+    # forward target is the same blend with EPV on forward EPS.
+    epv_fwd_raw = np.nan
+    fwd_target  = np.nan
+    fwd_method  = None   # blend label of the forward target (2026-11-23)
 
     analyst_target_raw = info.get("targetMeanPrice")
 
@@ -886,54 +1015,51 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
         financial_currency = (info.get("financialCurrency") or "GBP").upper()
         price_out = round(_to_gbp(price), 4)   # native currency → GBP
 
-        # book_value and eps3 are in GBP for .L stocks (yfinance returns GBP, not GBp)
-        # div_rate is also in GBP (same convention as EPS)
         # analyst target is in the same currency as currentPrice → convert to GBP
         analyst_target = round(_to_gbp(analyst_target_raw), 4) if analyst_target_raw else None
 
-        # Convert book_value / eps3 / eps_norm if company reports in USD
-        if financial_currency == "USD":
-            bv_gbp     = (book_value / gbp_usd) if book_value else None
-            e3_gbp     = (eps3 / gbp_usd)       if eps3 and not np.isnan(eps3) else np.nan
-            en_gbp     = (eps_norm / gbp_usd)   if eps_norm and not np.isnan(eps_norm) else np.nan
-        else:
-            bv_gbp     = book_value
-            e3_gbp     = eps3
-            en_gbp     = eps_norm
+        # Book value and EPS are in the reporting currency (USD for HSBA, STAN,
+        # PRU, BEZ, HSX). Convert USD and EUR to GBP. div_rate is already GBP.
+        def _fin_to_gbp(v):
+            if v is None or (isinstance(v, float) and np.isnan(v)):
+                return np.nan
+            if financial_currency == "USD":
+                return v / gbp_usd
+            if financial_currency == "EUR":
+                return v * eur_gbp
+            return v
+        bv_gbp = _fin_to_gbp(book_value) if book_value else None
+        e3_gbp = _fin_to_gbp(eps3)
 
         # ── Route to sub-sector model ──────────────────────────────────────
         dcf_out = None   # financial stocks don't use DCF
         fcf_method = fin_subsector
 
-        if fin_subsector == "Banks":
-            ddm_val, pb_val, epv_val, target, fcf_method = val_banks(
-                yf_t, ke, div_rate or 0,
-                roe or np.nan, bv_gbp or np.nan, e3_gbp
-            )
-            ddm_out = round(float(ddm_val), 4) if ddm_val and not np.isnan(ddm_val) and ddm_val > 0 else None
-            epv_out = round(float(pb_val),  4) if pb_val  and not np.isnan(pb_val)  and pb_val  > 0 else None
-            # col K (EPV slot) holds the bank EPV (EPS cap), col J (DDM) holds DDM,
-            # we use a separate note in FCF_Flag; col I unused → store pb_val
-            # Reassign for column mapping: I=DDM, J=P/B, K=EarningsCap
-            ddm_out = round(float(ddm_val), 4) if ddm_val and not np.isnan(ddm_val) and ddm_val > 0 else None
-            epv_out = round(float(pb_val),  4) if pb_val  and not np.isnan(pb_val)  and pb_val  > 0 else None
-
-        elif fin_subsector == "General Insurance":
-            gi_val, target, fcf_method = val_general_insurance(ke, roe or np.nan, bv_gbp or np.nan)
-            ddm_out = None
-            epv_out = round(float(gi_val), 4) if gi_val and not np.isnan(gi_val) and gi_val > 0 else None
-
-        elif fin_subsector == "Life Insurance":
-            target, fcf_method = val_life_insurance(ke, e3_gbp)
-            ddm_out = None
-            epv_out = round(float(target), 4) if target and not np.isnan(target) and target > 0 else None
-
-        elif fin_subsector == "Asset Management":
-            pb_val, epv_val, target, fcf_method = val_asset_management(
-                ke, roe or np.nan, bv_gbp or np.nan, e3_gbp
-            )
-            ddm_out = round(float(pb_val),  4) if pb_val  and not np.isnan(pb_val)  and pb_val  > 0 else None
-            epv_out = round(float(epv_val), 4) if epv_val and not np.isnan(epv_val) and epv_val > 0 else None
+        if fin_subsector in FIN_BLEND_WEIGHTS:
+            ke_used = ke + BANK_EM_PREMIUM.get(yf_t, 0.0)
+            comps, target, fcf_method, fwd_target, fwd_method = val_financial_blend(
+                fin_subsector, ke_used, bv_gbp, div_rate or 0,
+                _fin_to_gbp(trail_eps), _fin_to_gbp(fwd_eps))
+            def _c(v):
+                return round(float(v), 4) if v is not None and not np.isnan(v) and v > 0 else None
+            dcf_out = _c(comps["book"])   # col I: book excess-return value (banks)
+            ddm_out = _c(comps["ddm"])    # col J: DDM at Ke
+            epv_out = _c(comps["ern"])    # col K: EPS / Ke
+            inv_components = {"book": dcf_out, "ddm": ddm_out, "ern": epv_out}
+        elif fin_subsector == "Closed-end vehicle":
+            # Compute NAV/share from balance sheet equity ÷ sharesOutstanding.
+            # Do NOT use bookValue — yfinance uses the pre-split share count from
+            # the balance sheet, which overstates NAV/share by the split factor.
+            nav_val, target, fcf_method = val_investment_trust(stock, shares)
+            # Balance-sheet equity is in the reporting currency (fixed 2026-10-15:
+            # PSH.L reports in USD, so a $86.36 NAV was compared with a GBP price,
+            # giving VR 2.17 instead of ~1.62).
+            if financial_currency == "USD":
+                nav_val, target = nav_val / gbp_usd, target / gbp_usd
+            elif financial_currency == "EUR":
+                nav_val, target = nav_val * eur_gbp, target * eur_gbp
+            ddm_out = round(float(nav_val), 4) if nav_val and not np.isnan(nav_val) and nav_val > 0 else None
+            epv_out = round(float(target),  4) if target  and not np.isnan(target)  and target  > 0 else None
 
         elif fin_subsector == "PE/Alternatives":
             target, fcf_method = val_pe_alternatives(bv_gbp or np.nan, ke, e3_gbp)
@@ -956,18 +1082,9 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
             )
             ddm_out = round(float(ddm_val), 4) if ddm_val and not np.isnan(ddm_val) and ddm_val > 0 else None
             epv_out = round(float(epv_val), 4) if epv_val and not np.isnan(epv_val) and epv_val > 0 else None
-
-        # ── Earnings-anchored secondary method (2026-04-30 fix) ────────────────
-        # The Sub-Sector classification on the Tickers sheet drives a per-stock
-        # blend between the existing book-anchored target and a justified-P/E
-        # × normalised-EPS target. Closed-end vehicles are skipped.
-        sub = row.get("sub_sector", "")
-        val4_target, val4_label = val_earnings_anchored(en_gbp, sub, fin_subsector)
-        if sub and sub != "Closed-end vehicle":
-            target, fcf_method = apply_subsector_blend(target, val4_target, sub, fcf_method)
-            if eps_norm_status != "ok":
-                fcf_method = f"{fcf_method}[{eps_norm_status}]"
-        # else: Sub-Sector blank or Closed-end vehicle → leave target as-is
+            # Residual income value into col I (2026-11-16, site audit): it is in the
+            # target, so it must be shown with the other two parts.
+            dcf_out = round(float(rim_val), 4) if rim_val and not np.isnan(rim_val) and rim_val > 0 else None
 
         # Fallback to analyst consensus if model returned nothing
         if target is None or (isinstance(target, float) and np.isnan(target)):
@@ -990,7 +1107,9 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
         # ── FCF / DCF ─────────────────────────────────────────────────────────
         # FIX: pass shares (actual count), not shares/price — the old code inflated
         # FCF per share by ~500x for FTSE stocks (price in pence) and ~100x for US stocks.
-        fcf, fcf_method, fcf_yrs = get_fcf_per_share(stock, sector, shares, trail_eps or 0)
+        fcf, fcf_method, fcf_yrs, fcf_outlier = get_fcf_per_share(stock, sector, shares, trail_eps or 0,
+                                                    lease_adjust=is_ftse)
+        fcf_src = fcf_method   # 'primary' | 'fallback' | 'skip' (2026-11-16: recorded in the label)
         dcf_val = np.nan
         if not np.isnan(fcf) and fcf > 0:
             dcf_val = dcf_value(fcf, wacc)
@@ -999,11 +1118,28 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
         ddm_val = ddm_value(div_rate, wacc) if div_rate and div_rate > 0 else np.nan
 
         # ── EPV ───────────────────────────────────────────────────────────────
-        # Use forward PE * eps OR normalised PE multiple * eps
-        if fwd_pe and fwd_pe > 0 and fwd_eps and fwd_eps > 0:
-            epv_val = fwd_eps * min(fwd_pe, PE_MULTIPLE * 1.5)   # cap at 1.5× normal PE
+        # Normalised P/E (PE_MULTIPLE) x EPS. Never the market's own forward P/E.
+        # Fixed 2026-10-14: the original line was fwd_eps * min(fwd_pe, 22.5).
+        # Yahoo's forwardPE is price / forwardEps, so whenever forward P/E was
+        # under 22.5x that expression returned the share price itself (69 of 80
+        # archetype names). EPV was not an independent valuation; it anchored
+        # every blend to the market price. Present since the 2026-04-13 initial
+        # commit.
+        # Guard (added 2026-10-14): EPV is 'current earnings forever'. When
+        # current earnings are not a reliable guide, EPV is dropped (not capped):
+        #   - trailing EPS zero/negative (ENOG -$0.83 vs fwd $1.94; VTY -156p)
+        #   - forward and trailing EPS more than 2x apart in either direction
+        #     (BRBY 6p vs 56p: a 2x cap gave EPV 180p and a bogus Strong Sell;
+        #     HBR 12c vs 62c would otherwise inflate on a recovery forecast).
+        # Rule lives in signals.eps_guard (shared with financials, 2026-11-09).
+        if not _signals.eps_guard(fwd_eps, trail_eps)[0]:
+            epv_val = np.nan
         else:
             epv_val = epv_value(fwd_eps or trail_eps)
+        # Forward case: when the guard dropped EPV, keep an EPV on forward EPS
+        # for the second (forward) signal only. Never enters the model target.
+        if np.isnan(epv_val) and fwd_eps and fwd_eps > 0:
+            epv_fwd_raw = epv_value(fwd_eps)
 
         # ── Currency normalisation + blended target ───────────────────────────
         #
@@ -1024,16 +1160,28 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
             financial_currency = (info.get("financialCurrency") or "GBP").upper()
             price_out = round(_to_gbp(price), 4)   # native currency → GBP
 
-            # Convert DCF to GBP based on company's reporting currency
+            # Convert DCF and EPV to GBP based on the company's reporting currency.
+            # Fixed 2026-10-14: yfinance forwardEps/trailingEps for .L stocks are in
+            # the REPORTING currency, not GBP (GLEN trailing EPS 0.34 = $0.34;
+            # ANTO's 23x forward P/E only reconciles as GBp price / USD EPS). The
+            # old code converted primary-FCF DCFs only, so the EPS-based fallback
+            # DCF and the EPV were overstated ~34% for USD reporters and ~18% for
+            # EUR reporters. Masked until today because EPV equalled the price.
+            def _rep_to_gbp(v):
+                if v is None or (isinstance(v, float) and np.isnan(v)):
+                    return np.nan
+                if financial_currency == "USD":
+                    return v / gbp_usd
+                if financial_currency == "EUR":
+                    return v * eur_gbp
+                return v
+
             if not np.isnan(dcf_val) and dcf_val > 0:
-                if fcf_method == "primary" and financial_currency == "USD":
-                    dcf_val_gbp = dcf_val / gbp_usd
-                elif fcf_method == "primary" and financial_currency == "EUR":
-                    dcf_val_gbp = dcf_val * eur_gbp
-                else:
-                    dcf_val_gbp = dcf_val   # GBP or fallback EPS-based (already GBP)
+                dcf_val_gbp = _rep_to_gbp(dcf_val)   # primary and fallback alike
             else:
                 dcf_val_gbp = np.nan
+            epv_val = _rep_to_gbp(epv_val)
+            epv_fwd = _rep_to_gbp(epv_fwd_raw)
 
             # For sectors where fallback FCF is unreliable (e.g. Basic Materials),
             # suppress the DCF entirely unless primary cashflow data was used.
@@ -1070,6 +1218,10 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
                 )
                 if archetype_source == "sector-default":
                     fcf_method_label = f"{fcf_method_label}[sector-default]"
+                if not np.isnan(epv_fwd) and epv_fwd > 0:
+                    fwd_target, fwd_method = apply_archetype_blend(
+                        dcf_val_gbp, ddm_val, epv_fwd, archetype
+                    )
                 if np.isnan(target) and analyst_target:
                     target = analyst_target
                     fcf_method = "Analyst Consensus"
@@ -1077,6 +1229,11 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
                     fcf_method = "No Valuation"
                 else:
                     fcf_method = fcf_method_label
+                    # DCF from the earnings fallback (2026-11-16, site audit): say so in the
+                    # label, as +DCFcap2x does, so pages describe the DCF correctly.
+                    if (fcf_src == "fallback" and not np.isnan(dcf_val_gbp) and dcf_val_gbp > 0
+                            and "dcf" in _signals._blend_weights(fcf_method)):
+                        fcf_method = f"{fcf_method}+DCFfallback"
             else:
                 # Default path: winsorise outliers (clamp at median*3 / median/3)
                 # rather than dropping them. Dropping caused boundary instability
@@ -1118,6 +1275,8 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
                 return round(float(v), 4) if v is not None and not np.isnan(v) and v > 0 else None
 
             dcf_out = clean_gbp(dcf_val_gbp)
+            if dcf_out and fcf and not np.isnan(fcf) and fcf > 0:
+                _fcf_rev = _rep_to_gbp(fcf)
             ddm_out = clean_gbp(ddm_val)
             epv_out = clean_gbp(epv_val)
             tgt_out = clean_gbp(target) if target and not np.isnan(target) else None
@@ -1153,6 +1312,8 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
                 return round(v, 4) if not np.isnan(v) and v > 0 else None
             price_out  = round(price, 4)
             dcf_out    = clean(dcf_val)
+            if dcf_out and fcf and not np.isnan(fcf) and fcf > 0:
+                _fcf_rev = fcf
             ddm_out    = clean(ddm_val)
             epv_out    = clean(epv_val)
             tgt_out    = clean(target) if not np.isnan(target) else None
@@ -1160,15 +1321,53 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
 
     value_ratio = round(tgt_out / price_out, 2) if tgt_out and price_out else None
 
-    # Signal
+    # Market-implied growth (wired in 2026-10-14; functions added 2026-07-23).
+    # The 5yr FCF growth today's price needs under the model's own DCF, graded
+    # against the model's flat 5% assumption. Diagnostic only, not the signal.
+    implied_g, rev_verdict = np.nan, ""
+    if _fcf_rev and not np.isnan(_fcf_rev) and _fcf_rev > 0 and price_out:
+        implied_g   = reverse_dcf_growth(price_out, _fcf_rev, wacc)
+        rev_verdict = classify_reverse_dcf(implied_g, GROWTH_5Y)
+
+    # Signal - thresholds and the single-source cap live in signals.py
+    # (2026-10-27) so every output uses the same rule.
     if value_ratio:
-        if   value_ratio >= 1.25: signal = "Strong Buy"
-        elif value_ratio >= 1.10: signal = "Buy"
-        elif value_ratio >= 0.90: signal = "Fair Value"
-        elif value_ratio >= 0.75: signal = "Sell"
-        else:                     signal = "Strong Sell"
+        signal = _signals.raw_signal(value_ratio)
     else:
         signal = "No Signal"
+
+    # Single-component cap (added 2026-10-14, switched OFF 2026-10-27 via
+    # signals.CAP_SINGLE_SOURCE; single-source names are now flagged instead).
+    # Original rationale: when only one of DCF/DDM/EPV
+    # survives the archetype blend, no Strong Buy / Strong Sell. One model
+    # cannot carry a high-conviction call. Same for the Analyst Consensus
+    # fallback, which is a single outside view rather than the model.
+    if value_ratio and signal != _signals.signal(value_ratio, fcf_method):
+        signal = _signals.signal(value_ratio, fcf_method)
+        fcf_method = f"{fcf_method}+SingleComponent"
+
+    # Forward (recovery-case) signal + Investigate flag (2026-10-27). Where no
+    # forward target exists the forward view equals the model view.
+    if fwd_target is not None and not np.isnan(fwd_target) and fwd_target > 0 and price_out:
+        fwd_tgt_out = round(float(fwd_target), 4)
+        fwd_vr      = round(fwd_tgt_out / price_out, 2)
+        fwd_signal  = _signals.signal(fwd_vr)
+    else:
+        fwd_tgt_out, fwd_signal = tgt_out, signal
+    # Investigate: reasons string (rules in signals.investigate_reasons)
+    _reasons = _signals.investigate_reasons(
+        signal, fwd_signal, fcf_method,
+        inv_components or {"dcf": dcf_out, "ddm": ddm_out, "epv": epv_out}, value_ratio,
+        # Near-guard flag only where earnings feed the target (not NAV, EV/EBITDA or book methods)
+        eps_ratio=(None if str(fcf_method).startswith(("CEV:", "CM:", "PE:"))
+                   else _signals.eps_guard(fwd_eps, trail_eps)[1]),
+        ticker=yf_t,
+        # Only where the DCF actually feeds the target
+        fcf_ratio=(fcf_outlier if "dcf" in _signals._blend_weights(fcf_method)
+                   or str(fcf_method).startswith("primary") else None),   # "primary" = winsorised mean, DCF included
+        # Forward blend label, only when a separate forward target exists (2026-11-23)
+        forward_method=(fwd_method if fwd_tgt_out is not None and fwd_tgt_out != tgt_out else None))
+    investigate_flag = "; ".join(_reasons) if _reasons else None
 
     # Sanity check: if target < price, signal must never be Buy or Strong Buy
     if value_ratio and tgt_out and price_out and tgt_out < price_out:
@@ -1178,6 +1377,11 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
             f"Check that value_ratio = target/price, not price/target."
         )
 
+    # Under offer (2026-11-16): the published signal is replaced; target,
+    # components and forward view stay in the sheet as the deal-break reference.
+    if _signals.is_under_offer(yf_t):
+        signal = _signals.UNDER_OFFER
+
     yield_ = round(div_rate / price * 100, 2) if div_rate and price else 0
     subsector_label = fin_subsector or ""
 
@@ -1185,18 +1389,9 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
 
     # Compute Val 4 + sub-sector for the return dict (only meaningful for
     # financial-sector tickers; blank/None for everything else).
-    val4_out = None
+    val4_out = None       # earnings-anchored method retired 2026-11-03
+    norm_eps_out = None
     sub_sector_label = row.get("sub_sector", "")
-    if is_ftse and fin_subsector and sub_sector_label and sub_sector_label != "Closed-end vehicle":
-        try:
-            v4, _ = val_earnings_anchored(en_gbp, sub_sector_label, fin_subsector)
-            if v4 and not np.isnan(v4) and v4 > 0:
-                val4_out = round(float(v4), 4)
-        except Exception:
-            val4_out = None
-    norm_eps_out = (round(float(en_gbp), 4) if (is_ftse and fin_subsector
-                    and en_gbp is not None and not np.isnan(en_gbp) and en_gbp > 0) else None)
-
     return {
         "Ticker":        yf_t,
         "etoro_ticker":  row["etoro_ticker"],
@@ -1205,7 +1400,7 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
         "Fin_Subsector": subsector_label,
         "Sub_Sector":    sub_sector_label,            # Tickers!O — financial classification
         "Normalised_EPS": norm_eps_out,                # GBP per share
-        "Val4_EarnAnch": val4_out,                     # eps_norm × justified P/E
+        "Val4_EarnAnch": val4_out,                     # retired 2026-11-03, always None
         "Blend_Override": row.get("blend_override", ""),
         "Beta":          round(info.get("beta"), 3) if info.get("beta") else None,
         "WACC":          f"{wacc*100:.2f}%",
@@ -1222,6 +1417,12 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
         "Analyst_Target": analyst_target_raw,
         "Yield":         f"{yield_:.2f}%",
         "FCF_Flag":      fcf_method,
+        "Implied_Growth": (round(float(implied_g), 4) if implied_g is not None
+                           and not np.isnan(implied_g) else None),
+        "Rev_Verdict":   rev_verdict,
+        "Forward_Target": fwd_tgt_out,                 # recovery case, GBP (2026-10-27)
+        "Forward_Signal": fwd_signal,
+        "Investigate":    investigate_flag,
         "Currency":      out_currency,
         "is_ftse":       is_ftse,
     }
@@ -1253,6 +1454,15 @@ def update_assumptions(wb, results: list[dict]):
             p_cell.value = q_cell.value
             rolled += 1
     log(f"Assumptions: rolled {rolled} signals P←Q (prev←current)")
+
+    # Headers for the market-implied growth columns (row 6 is the column header)
+    if ws.cell(row=6, column=21).value != "Implied 5yr Growth":
+        ws.cell(row=6, column=21).value = "Implied 5yr Growth"
+        ws.cell(row=6, column=22).value = "Market Expectation"
+    # Forward signal columns (W, X, Y), added 2026-10-27
+    for _col, _hdr in ((23, "Forward Target"), (24, "Forward Signal"), (25, "Investigate")):
+        if ws.cell(row=6, column=_col).value != _hdr:
+            ws.cell(row=6, column=_col).value = _hdr
 
     for r in results:
         etoro_t = r["etoro_ticker"]
@@ -1290,10 +1500,16 @@ def update_assumptions(wb, results: list[dict]):
         except Exception:
             pass
 
+        # Always write the component, including None. Fixed 2026-10-14: the old
+        # 'if v is not None' guard left last-good DCF/DDM/EPV values in the sheet
+        # when a component was suppressed or unavailable (GLEN DCF 0.258 shown
+        # while the blend ran on EPV alone), so the sheet and JSON no longer
+        # matched the blend actually used.
+        # NB openpyxl ws.cell(value=None) does not clear a cell, so set .value
+        # explicitly.
         for col, key in [(9,"Int_Val_DCF"), (10,"Int Val Div"), (11,"Int Val PE")]:
-            v = r.get(key)
-            if v is not None:
-                _set_blue(ws, row_num, col, v, fmt)
+            _set_blue(ws, row_num, col, r.get(key), fmt)
+            ws.cell(row=row_num, column=col).value = r.get(key)
 
         # col L = Python/Analyst target
         tgt = r.get("Target Price")
@@ -1321,14 +1537,30 @@ def update_assumptions(wb, results: list[dict]):
         if sub_sector:
             c = ws.cell(row=row_num, column=18, value=sub_sector)
             c.font = INPUT_BLUE; c.alignment = CENTER
-        norm_eps = r.get("Normalised_EPS")
-        if norm_eps is not None:
-            c = ws.cell(row=row_num, column=19, value=norm_eps)
-            c.font = INPUT_BLUE; c.number_format = "£#,##0.0000"
-        val4 = r.get("Val4_EarnAnch")
-        if val4 is not None:
-            c = ws.cell(row=row_num, column=20, value=val4)
-            c.font = INPUT_BLUE; c.number_format = "£#,##0.00"
+        # Cols S, T (normalised EPS, earnings-anchored value) retired 2026-11-03.
+        # Written blank every run so old values do not linger.
+        for _col in (19, 20):
+            ws.cell(row=row_num, column=_col).value = r.get(
+                "Normalised_EPS" if _col == 19 else "Val4_EarnAnch")
+
+        # ── Step 4: Market-implied growth (cols U, V), added 2026-10-14 ──
+        c = ws.cell(row=row_num, column=21)
+        c.value = r.get("Implied_Growth")
+        c.font = INPUT_BLUE; c.number_format = "0.0%"
+        c = ws.cell(row=row_num, column=22)
+        c.value = r.get("Rev_Verdict") or None
+        c.font = INPUT_BLUE; c.alignment = CENTER
+
+        # ── Step 5: Forward signal (cols W, X, Y), added 2026-10-27 ──
+        c = ws.cell(row=row_num, column=23)
+        c.value = r.get("Forward_Target")
+        c.font = INPUT_BLUE; c.number_format = fmt
+        c = ws.cell(row=row_num, column=24)
+        c.value = r.get("Forward_Signal") or None
+        c.font = INPUT_BLUE; c.alignment = CENTER
+        c = ws.cell(row=row_num, column=25)
+        c.value = r.get("Investigate")
+        c.font = INPUT_BLUE; c.alignment = CENTER
 
         updated += 1
 
@@ -1555,6 +1787,7 @@ def update_tickers_metadata(wb, results: list[dict]):
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 def main():
+    _rotate_log()
     log("=" * 60)
     log("valuation.py  starting")
     log("=" * 60)
@@ -1564,8 +1797,7 @@ def main():
         sys.exit(1)
 
     wb      = openpyxl.load_workbook(str(MASTER))
-    gbp_usd = read_gbp_usd(wb)
-    log(f"GBP/USD = {gbp_usd}")
+    gbp_usd = refresh_gbp_usd(wb)
     eur_gbp = fetch_eur_gbp()
 
     tickers = load_tickers(wb)
