@@ -53,7 +53,13 @@ BASE_DIR     = Path(__file__).parent.parent
 DATA_DIR     = BASE_DIR / "data"
 REPORTS_DIR  = BASE_DIR / "Reports"
 LOGS_DIR     = BASE_DIR / "logs"
-ONEDRIVE_DIR = Path(r"C:\Users\Neil\OneDrive\Personal\Etoro")
+# OneDrive CSV mirror is PC-only. On the Mac a Windows path would become a
+# stray folder named "C:\Users\..." in the working directory, so it is skipped
+# there unless ONEDRIVE_DIR is set explicitly. (2026-12-10)
+_onedrive_env = os.environ.get("ONEDRIVE_DIR")
+ONEDRIVE_DIR = (Path(_onedrive_env) if _onedrive_env
+                else Path(r"C:\Users\Neil\OneDrive\Personal\Etoro") if sys.platform == "win32"
+                else None)
 MASTER       = DATA_DIR / "eToro_Master.xlsx"
 LOG_FILE     = LOGS_DIR / "valuation_run.log"
 
@@ -1587,7 +1593,9 @@ def save_csvs(results: list[dict]):
     _write(REPORTS_DIR / "ftse_report.csv",  ftse_rows, ftse_cols)
     _write(REPORTS_DIR / "intl_report.csv",  intl_rows, intl_cols)
 
-    # Mirror to OneDrive if available
+    # Mirror to OneDrive if available (PC only, see ONEDRIVE_DIR)
+    if ONEDRIVE_DIR is None:
+        return
     try:
         ONEDRIVE_DIR.mkdir(parents=True, exist_ok=True)
         _write(ONEDRIVE_DIR / "ftse_report.csv", ftse_rows, ftse_cols)
