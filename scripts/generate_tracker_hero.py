@@ -88,7 +88,10 @@ def load_records():
     prices = build_site.fetch_live_prices(public, force_refresh=False)
     public = build_site.apply_live_prices(public, prices)
     for r in public:
-        sig, _ = build_site.signal_for(r.get("value_ratio"))
+        try:   # ticker = under-offer flag (2026-11-16); older site build_site lacks it
+            sig, _ = build_site.signal_for(r.get("value_ratio"), r.get("model_method") or r.get("model"), r.get("ticker"))
+        except TypeError:
+            sig, _ = build_site.signal_for(r.get("value_ratio"), r.get("model_method") or r.get("model"))
         r["computed_signal"] = sig
     return public, held
 
@@ -106,11 +109,27 @@ def render_hero(records, held, output_path, hero_date: date):
     sig_vals  = [counts.get(s, 0) for s in sig_order]
     universe  = sum(sig_vals)
 
-    # 2. Top 6 portfolio Strong Buys by VR
-    top6 = sorted(
-        [r for r in records if in_port(r) and r.get("computed_signal") == "Strong Buy"],
+    # 2. Top 6 portfolio Strong Buys by VR (fall back to universe-wide if none held)
+    # Cap VR at 10 to exclude data anomalies (e.g. FXPO.L at 165x)
+    MAX_SANE_VR = 10.0
+    top6_port = sorted(
+        [r for r in records
+         if in_port(r)
+         and r.get("computed_signal") == "Strong Buy"
+         and (r.get("value_ratio") or 0) <= MAX_SANE_VR],
         key=lambda r: -(r.get("value_ratio") or 0),
     )[:6]
+    if top6_port:
+        top6 = top6_port
+        top6_label = "TOP 6 PORTFOLIO STRONG BUYS  ·  RANKED BY VALUE RATIO"
+    else:
+        top6 = sorted(
+            [r for r in records
+             if r.get("computed_signal") == "Strong Buy"
+             and (r.get("value_ratio") or 0) <= MAX_SANE_VR],
+            key=lambda r: -(r.get("value_ratio") or 0),
+        )[:6]
+        top6_label = "TOP 6 FTSE STRONG BUYS  ·  RANKED BY VALUE RATIO"
 
     # 3. Layout — 14 × 9 inches at 100 dpi → 1400 × 900 px
     fig = plt.figure(figsize=(14, 9), dpi=100, facecolor=BG_CREAM)
@@ -143,16 +162,16 @@ def render_hero(records, held, output_path, hero_date: date):
     ax.text(0.05, title_y, "FTSE", fontsize=title_size, color=INK_DARK,
             ha="left", va="baseline", family="serif", weight="normal",
             transform=ax.transAxes)
-    ax.text(0.225, title_y, "Valuation", fontsize=title_size, color=INK_DARK,
+    ax.text(0.265, title_y, "Valuation", fontsize=title_size, color=INK_DARK,
             ha="left", va="baseline", family="serif", style="italic",
             weight="normal", transform=ax.transAxes)
-    ax.text(0.585, title_y, "Tracker", fontsize=title_size, color=INK_DARK,
+    ax.text(0.575, title_y, "Tracker", fontsize=title_size, color=INK_DARK,
             ha="left", va="baseline", family="serif", weight="normal",
             transform=ax.transAxes)
 
     # Italic subtitle
     ax.text(0.05, 0.715,
-            f"Institutional-grade valuations  ·  {universe} FTSE companies  ·  weekly",
+            f"Institutional-grade valuations  ·  {len(records)} FTSE companies  ·  weekly",
             fontsize=15, color=INK_MUTED, ha="left", va="top",
             family="serif", style="italic", transform=ax.transAxes)
 
@@ -202,7 +221,7 @@ def render_hero(records, held, output_path, hero_date: date):
     # short black line then text
     ax.add_line(plt.Line2D([0.05, 0.085], [sub_y, sub_y],
                             color=INK_DARK, linewidth=1.0, transform=ax.transAxes))
-    ax.text(0.10, sub_y, "TOP 6 PORTFOLIO STRONG BUYS  ·  RANKED BY VALUE RATIO",
+    ax.text(0.10, sub_y, top6_label,
             fontsize=9.5, color=INK_DARK, ha="left", va="center",
             family="sans-serif", weight="bold",
             transform=ax.transAxes)
@@ -237,25 +256,25 @@ def render_hero(records, held, output_path, hero_date: date):
                 family="sans-serif", weight="normal",
                 bbox=dict(facecolor=BG_CREAM, edgecolor="none", pad=2),
                 transform=ax.transAxes)
-        # Company name (left, big serif)
+        # Company name — top half of card, below the sector label
         company = r.get("company") or r["ticker"]
-        # Truncate if too long
-        if len(company) > 28:
-            company = company[:26] + "…"
-        ax.text(x + 0.012, y + pick_h * 0.42, company,
-                fontsize=18, color=INK_DARK, ha="left", va="center",
+        if len(company) > 24:
+            company = company[:22] + "…"
+        company_fontsize = 15 if len(company) > 18 else 17
+        ax.text(x + 0.012, y + pick_h * 0.62, company,
+                fontsize=company_fontsize, color=INK_DARK, ha="left", va="center",
                 family="serif", weight="normal",
                 transform=ax.transAxes)
-        # Ticker (left, small mono)
-        ax.text(x + 0.012, y + 0.012, r["ticker"],
-                fontsize=10, color=INK_MUTED, ha="left", va="bottom",
+        # Ticker (left, small mono) — sits just above the mid-line
+        ax.text(x + 0.012, y + pick_h * 0.42, r["ticker"],
+                fontsize=9, color=INK_MUTED, ha="left", va="center",
                 family="monospace", weight="normal",
                 transform=ax.transAxes)
-        # Big VR (right)
+        # Big VR — bottom half of card, clear of company text
         vr = r.get("value_ratio")
         vr_text = f"{vr:.2f}" if vr is not None else "—"
-        ax.text(x + pick_w - 0.012, y + pick_h * 0.30, vr_text,
-                fontsize=42, color=SIG_COLOURS["Strong Buy"], ha="right", va="center",
+        ax.text(x + pick_w - 0.012, y + pick_h * 0.22, vr_text,
+                fontsize=36, color=SIG_COLOURS["Strong Buy"], ha="right", va="center",
                 family="serif", weight="normal",
                 transform=ax.transAxes)
 
@@ -300,12 +319,3 @@ def main():
     print("Loading records via site loader (matches website universe) …")
     records, held = load_records()
     print(f"  {len(records)} publishable FTSE equities, {len(held or set())} held.")
-
-    output_path = out_dir / "00_hero.png"
-    render_hero(records, held, str(output_path), hero_date)
-    print()
-    print(f"Done. Hero saved to: {output_path}")
-
-
-if __name__ == "__main__":
-    main()

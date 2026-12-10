@@ -73,7 +73,13 @@ HEATMAP_BG = {
 # ── Data loading via the site's loader (guarantees consistency) ──────────────
 def load_records():
     """Returns (records, held_tickers) using the site's load+filter+price chain."""
-    sys.path.insert(0, str(SITE_REPO / "scripts"))
+    # Insert both the site repo scripts dir AND the local scripts dir so the
+    # build_site shim (scripts/build_site.py) is found when the site repo is absent.
+    _scripts = str(Path(__file__).resolve().parent)
+    _site_scripts = str(SITE_REPO / "scripts")
+    for _p in (_scripts, _site_scripts):
+        if _p not in sys.path:
+            sys.path.insert(0, _p)
     import build_site  # type: ignore
     import importlib; importlib.reload(build_site)
 
@@ -85,7 +91,10 @@ def load_records():
     public = build_site.apply_live_prices(public, prices)
     # signal labels
     for r in public:
-        sig, _ = build_site.signal_for(r.get("value_ratio"))
+        try:   # ticker = under-offer flag (2026-11-16); older site build_site lacks it
+            sig, _ = build_site.signal_for(r.get("value_ratio"), r.get("model_method") or r.get("model"), r.get("ticker"))
+        except TypeError:
+            sig, _ = build_site.signal_for(r.get("value_ratio"), r.get("model_method") or r.get("model"))
         r["computed_signal"] = sig
     return public, held
 
@@ -296,8 +305,25 @@ def render_heatmap(rows, output_path, title="Sector Heatmap", font_size=11):
 
 
 # ── Build the 6 image groups from records ────────────────────────────────────
+def _prior_signals(today_iso=None):
+    """Latest snapshot strictly before today from data/signal_history.json, keyed by
+    ticker. Same source generate_tracker.py uses, so image 06 matches the article
+    (added 2026-12-03; the old static prev_signal column was unreliable)."""
+    import json as _json
+    hist = Path(__file__).resolve().parent.parent / "data" / "signal_history.json"
+    if not hist.exists():
+        return {}
+    snaps = (_json.loads(hist.read_text(encoding="utf-8")).get("snapshots") or {})
+    today_iso = today_iso or date.today().isoformat()
+    prior = sorted(d for d in snaps if d < today_iso)
+    return snaps[prior[-1]] if prior else {}
+
+
 def build_groups(records, held):
     """Returns dict of group_name -> rows."""
+    _prior = _prior_signals()
+    for r in records:
+        r["prev_signal"] = _prior.get(r["ticker"], "")
     held_upper = {h.upper() for h in (held or set())}
     in_port = lambda r: (r.get("yahoo_ticker") or r["ticker"]).upper() in held_upper
 

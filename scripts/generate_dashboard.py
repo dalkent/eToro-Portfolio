@@ -53,19 +53,25 @@ def load_ticker_buckets() -> dict[str, str]:
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
+# Signal rule lives in signals.py (2026-10-27); only the colours are local.
+import sys as _sys
+_sys.path.insert(0, str(Path(__file__).resolve().parent))
+import signals as _signals
+
+SIGNAL_COLOURS = {"Strong Buy": "#10b981", "Buy": "#34d399", "Fair Value": "#f59e0b",
+                  "Sell": "#f97316", "Strong Sell": "#ef4444", "N/A": "#6b7280",
+                  "Under offer": "#64748b"}
+
 def signal_for(vr):
-    """Returns (label, hex_colour) for a given value ratio."""
-    if vr is None:
-        return "N/A", "#6b7280"
-    if vr >= 1.25:
-        return "Strong Buy", "#10b981"
-    if vr >= 1.10:
-        return "Buy", "#34d399"
-    if vr >= 0.90:
-        return "Fair Value", "#f59e0b"
-    if vr >= 0.75:
-        return "Sell", "#f97316"
-    return "Strong Sell", "#ef4444"
+    """Returns (label, hex_colour) for a value ratio, no cap."""
+    label = _signals.raw_signal(vr)
+    return label, SIGNAL_COLOURS[label]
+
+def capped_signal(vr, method, ticker=None):
+    """Published signal (with the single-source cap and, given a ticker, the
+    under-offer flag, 2026-11-16) and its colour."""
+    label = _signals.signal(vr, method, ticker)
+    return label, SIGNAL_COLOURS[label]
 
 def fmt_usd(v):
     if v is None:
@@ -130,7 +136,17 @@ def load_excel():
                 break
         if blended not in (None, "", "—"):
             try:
-                assumptions[ticker] = {"blended": float(blended)}
+                _fwd = obj.get("Forward Target")
+                try:
+                    _fwd = float(_fwd) if _fwd not in (None, "", "—") else None
+                except (ValueError, TypeError):
+                    _fwd = None
+                assumptions[ticker] = {"blended": float(blended),
+                                       "method": str(obj.get("Model / Method") or ""),
+                                       "forward": _fwd,   # recovery-case target (2026-10-27)
+                                       "components": {"dcf": obj.get("Val 1 (DCF / Banks:DDM)"),
+                                                      "ddm": obj.get("Val 2 (DDM / Banks:P/B / AM:P/B)"),
+                                                      "epv": obj.get("Val 3 (EPV / Fin:Earn Cap / GI:P/TB)")}}
             except (ValueError, TypeError):
                 pass
 
@@ -468,6 +484,21 @@ def enrich(holdings, watchlist, assumptions, cash, gbpusd, prices, closed=None):
         vr = target / current if current else None
         return target, vr
 
+    def _forward_view(item, raw_price):
+        """Forward (recovery-case) signal and Investigate flag, live-priced.
+        Forward target defaults to the model target when no forward case exists."""
+        assum = assumptions.get(item["ticker"], {})
+        fwd = assum.get("forward") or assum.get("blended")
+        current = (raw_price / 100 if item["currency"] == "GBp" else raw_price) if raw_price else None
+        item["fwd_target"] = fwd
+        item["fwd_vr"] = (fwd / current) if (fwd and current) else None
+        item["fwd_signal"] = _signals.signal(item["fwd_vr"])
+        item["investigate"] = _signals.investigate_reasons(
+            item.get("signal"), item["fwd_signal"], assum.get("method"), assum.get("components"),
+            item.get("vr"), ticker=item.get("ticker"),
+            forward_method=_signals.forward_method_from(   # 2026-11-23
+                assum.get("components"), assum.get("blended"), assum.get("forward")))
+
     total_invested = sum(h["invested"] for h in holdings) + cash
     total_value    = cash
     total_divs     = 0.0
@@ -486,15 +517,18 @@ def enrich(holdings, watchlist, assumptions, cash, gbpusd, prices, closed=None):
         target, vr = _target_and_vr(h["ticker"], h["currency"], raw)
         h["target"] = target
         h["vr"]     = vr
-        h["signal"], h["signal_color"] = signal_for(vr)
+        h["signal"], h["signal_color"] = capped_signal(vr, assumptions.get(h["ticker"], {}).get("method"), h["ticker"])
+        _forward_view(h, raw)
 
     for w in watchlist:
         raw = prices.get(w["yahoo"])
         w["live_price"] = raw
         target, vr = _target_and_vr(w["ticker"], w["currency"], raw)
+        _w_method = assumptions.get(w["ticker"], {}).get("method")
         w["target"] = target
         w["vr"]     = vr
-        w["signal"], w["signal_color"] = signal_for(vr)
+        w["signal"], w["signal_color"] = capped_signal(vr, _w_method, w["ticker"])
+        _forward_view(w, raw)
         if raw:
             if w["currency"] == "GBp":
                 w["live_price_display"] = f"£{raw / 100:.2f}"
@@ -633,6 +667,30 @@ def build_html(holdings, watchlist, summary, upcoming_divs=None, upcoming_earnin
         w for w in watchlist
         if w.get("signal") == "Strong Buy"
     ], key=lambda w: w.get("vr") or 0, reverse=True)
+
+    # Investigate: model and forward signals 2+ bands apart (2026-10-27)
+    investigate_items = sorted(
+        [x for x in holdings + watchlist
+         if (x["ticker"].endswith(".L") or x["currency"] == "GBp")   # UK model only, as the Strong Sells card
+         and _signals.on_investigate_list(x in holdings, x.get("signal"), x.get("fwd_signal"), x.get("ticker"))],
+        key=lambda x: (x not in holdings, x["ticker"]))   # holdings first
+
+    def investigate_rows():
+        if not investigate_items:
+            return '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:8px">None</td></tr>'
+        rows = []
+        for x in investigate_items:
+            held = "" if x in watchlist else ' <small style="color:var(--muted)">(held)</small>'
+            rows.append(f"""
+            <tr>
+              <td><strong>{x["ticker"]}</strong>{held}<br><small>{x["company"][:28]}</small></td>
+              <td><span class="badge" style="background:{x["signal_color"]}">{x["signal"]}</span></td>
+              <td class="num">{fmt_vr(x["vr"])}</td>
+              <td><span class="badge" style="background:{SIGNAL_COLOURS[x["fwd_signal"]]}">{x["fwd_signal"]}</span></td>
+              <td class="num">{fmt_vr(x["fwd_vr"])}</td>
+              <td><small>{"; ".join(x["investigate"]) or "no warning signs"}</small></td>
+            </tr>""")
+        return "\n".join(rows)
 
     def strong_buy_rows():
         if not watchlist_strong_buys:
@@ -1229,8 +1287,29 @@ def build_html(holdings, watchlist, summary, upcoming_divs=None, upcoming_earnin
 </div>
 </div>
 
-<!-- Action Signals: 3 tables side by side -->
-<div class="signal-grid" id="signals">
+<!-- Investigate: own full-width row (2026-10-27) -->
+<div class="card" id="investigate" style="margin-bottom:16px">
+  <h2>Investigate</h2>
+  <small style="color:var(--muted)">UK watchlist Strong Buys and portfolio Strong Sells, on either the model or the forward (recovery) view. "Why" lists any warning signs: one method or consensus target, forward view disagrees, or the signal hinges on one method.</small>
+  <table>
+    <thead>
+      <tr>
+        <th>Stock</th>
+        <th>Model</th>
+        <th class="num">VR</th>
+        <th>Forward</th>
+        <th class="num">VR</th>
+        <th>Why</th>
+      </tr>
+    </thead>
+    <tbody>
+      {investigate_rows()}
+    </tbody>
+  </table>
+</div>
+
+<!-- Action Signals: tables side by side (min 440px each so columns do not clip) -->
+<div class="signal-grid" id="signals" style="grid-template-columns:repeat(auto-fit,minmax(440px,1fr))">
 
   <div class="card">
     <h2>Watchlist — Strong Buys</h2>

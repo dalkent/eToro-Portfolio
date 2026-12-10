@@ -83,9 +83,11 @@ def main():
 
         run("Step 2/3 — Running valuations (DCF/DDM/EPV) ...", SCRIPTS / "valuation.py")
 
-    run("Step 3/4 — Generating dashboard ...", SCRIPTS / "generate_dashboard.py")
+    # Export BEFORE the dashboard (fixed 2026-10-14): generate_dashboard.py reads
+    # etoro_master.json, so building it first showed the previous run's targets.
+    run("Step 3/4 — Exporting xlsx to vault + JSON cache ...", SCRIPTS / "sync_xlsx_to_vault.py")
 
-    run("Step 4/4 — Exporting xlsx to vault + JSON cache ...", SCRIPTS / "sync_xlsx_to_vault.py")
+    run("Step 4/4 — Generating dashboard ...", SCRIPTS / "generate_dashboard.py")
 
     dashboard = BASE_DIR / "dashboards" / "eToro_dashboard.html"
     if dashboard.exists():  # copy regardless of exit code — partial dashboard is better than none

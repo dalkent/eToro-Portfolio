@@ -48,3 +48,10 @@ Thumbs.db
 *.swo
 .vscode/
 .idea/
+
+# Local scratch / not for the repo (added 2026-12-10)
+_to_delete/
+tmp_preview/
+homelab/
+.price_cache.json
+website_debug.bat

@@ -47,7 +47,11 @@ DRAFTS_DIR  = VAULT_ROOT / "Projects" / "eToro & Investing" / "Drafts"
 
 # Mirror the public-site filter from daleyvaluations-site/scripts/build_site.py
 # so signal counts in the tracker match the website exactly.
-EXCLUDED_TICKERS = {"PSH.L", "III.L"}
+# 2026-12-02: HOC, ITV, GRG, OXIG, ROR held back from publication after the FTSE 250
+# watchlist expansion (single-model or outlier-FCF signals). Remove once reviewed.
+# 2026-12-03: VTY held back. Target is a stale analyst consensus (253.8p) after the
+# 30 Nov 2026 equity raise warning took the price to ~53p. Remove once the raise is done.
+EXCLUDED_TICKERS = {"PSH.L", "III.L", "HOC.L", "ITV.L", "GRG.L", "OXIG.L", "ROR.L", "VTY.L"}
 
 # Share the same price cache as daleyvaluations-site so the tracker and the
 # website see IDENTICAL prices on any given run. The site's build_site.py also
@@ -61,26 +65,19 @@ PRICE_CACHE_TTL  = 60  # minutes — must match build_site.py's PRICE_CACHE_TTL_
 
 SIGNAL_ORDER = {
     "Strong Buy": 0, "Buy": 1, "Fair Value": 2, "Sell": 3, "Strong Sell": 4,
-    "No Signal": 5, "N/A": 6, "": 6, None: 6,
+    "Under offer": 5, "No Signal": 5, "N/A": 6, "": 6, None: 6,
 }
 
 SIGNAL_EMOJI = {
     "Strong Buy": "🟢", "Buy": "🟩", "Fair Value": "🟡",
-    "Sell": "🔶", "Strong Sell": "🔴",
+    "Sell": "🔶", "Strong Sell": "🔴", "Under offer": "🤝",
 }
 
-def compute_signal(vr):
-    if vr is None:
-        return "N/A"
-    if vr >= 1.25:
-        return "Strong Buy"
-    if vr >= 1.10:
-        return "Buy"
-    if vr >= 0.90:
-        return "Fair Value"
-    if vr >= 0.75:
-        return "Sell"
-    return "Strong Sell"
+def compute_signal(vr, method=None, ticker=None):
+    """Published signal. Rule lives in signals.py (2026-10-27); ticker enables
+    the under-offer flag (2026-11-16)."""
+    import signals as _signals
+    return _signals.signal(vr, method, ticker)
 
 
 # ── Load Excel ───────────────────────────────────────────────────────────────
@@ -268,6 +265,7 @@ def load_via_site():
             "val2": r.get("val_ddm"),
             "val3": r.get("val_epv"),
             "blended_gbp": r.get("blended_target"),
+            "forward_gbp": r.get("forward_target"),
             "blended_p": blended_p,
             "model": r.get("model_method") or "",
             "updated": r.get("last_updated") or "",
@@ -363,9 +361,11 @@ def fetch_prices(stocks):
     print(f"  Fetching {len(targets)} prices live from Yahoo Finance ...")
     for s in targets:
         try:
-            hist = yf.Ticker(s["ticker"]).history(period="2d")
+            _t = yf.Ticker(s["ticker"])
+            hist = _t.history(period="2d")
             if not hist.empty:
-                s["live_price_p"] = round(float(hist["Close"].iloc[-1]), 2)
+                import build_site as _bs
+                s["live_price_p"] = _bs.to_pence(_t, hist["Close"].iloc[-1])
         except Exception as e:  # noqa: BLE001
             print(f"  Failed to fetch {s['ticker']}: {e}")
     fetched = sum(1 for s in candidates if s["live_price_p"] is not None)
@@ -393,13 +393,13 @@ def compute_signals(stocks):
         # Path 1: site already supplied a raw value_ratio — trust it
         site_raw = s.get("value_ratio_raw")
         if site_raw is not None:
-            s["computed_signal"] = compute_signal(site_raw)
+            s["computed_signal"] = compute_signal(site_raw, s.get("model"), s.get("ticker"))
             s["value_ratio"]     = round(site_raw, 3)
             continue
         # Path 2: xlsx fallback — compute from blended_p / live_price_p
         if s["live_price_p"] and s["blended_p"] and s["live_price_p"] > 0:
             raw_vr = s["blended_p"] / s["live_price_p"]
-            s["computed_signal"] = compute_signal(raw_vr)
+            s["computed_signal"] = compute_signal(raw_vr, s.get("model"), s.get("ticker"))
             s["value_ratio"]     = round(raw_vr, 3)
         else:
             s["computed_signal"] = s.get("curr_signal", "N/A")
@@ -488,8 +488,24 @@ def generate_markdown(stocks, tracker_date):
                 s_copy["prev_signal_real"] = prev
                 changes.append(s_copy)
         print(f"  Detected {len(changes)} signal change(s) vs snapshot {prior_date}")
+        # Safety stop (added 2026-12-03): a stale baseline or an unusual number of
+        # changes almost always means a pipeline problem, not a market move.
+        # Override with TRACKER_FORCE=1 once Neil has checked the output.
+        import os as _os
+        if _os.environ.get("TRACKER_FORCE") != "1":
+            _age = (tracker_date - date.fromisoformat(prior_date)).days
+            _problems = []
+            if _age > 10:
+                _problems.append(f"last snapshot is {_age} days old ({prior_date})")
+            if len(changes) > 20:
+                _problems.append(f"{len(changes)} signal changes (limit 20)")
+            if _problems:
+                print("  STOPPED: " + "; ".join(_problems) + ".")
+                print("  Check signal_history.json and the run, then rerun with TRACKER_FORCE=1 if the changes are real.")
+                raise SystemExit(2)
     else:
-        print(f"  No prior snapshot available - skipping signal-change detection")
+        print(f"  STOPPED: no prior snapshot in signal_history.json - cannot detect signal changes.")
+        raise SystemExit(2)
 
     # Counts
     strong_buys = [s for s in valid if s["computed_signal"] == "Strong Buy"]
@@ -675,6 +691,45 @@ def generate_markdown(stocks, tracker_date):
               f"Potential {n['direction']} |")
     else:
         w("No stocks currently within 5% of a signal boundary.")
+    w("")
+    w("---")
+    w("")
+
+    # ── Investigate: model vs forward (2026-10-27) ──────────────────────
+    # Forward signal = same blend with EPV on forward consensus EPS where the
+    # earnings safeguard drops EPV. Same live price as the model DVR, so the
+    # forward DVR is the model DVR scaled by forward/model target.
+    import signals as _signals
+    investigate = []
+    for s in valid:
+        fwd, base, vr = s.get("forward_gbp"), s.get("blended_gbp"), s.get("value_ratio_raw") or s.get("value_ratio")
+        if not (fwd and base and vr):
+            continue
+        fvr = vr * fwd / base
+        fsig = compute_signal(fvr)
+        _comps = {"dcf": s.get("val1"), "ddm": s.get("val2"), "epv": s.get("val3")}
+        why = _signals.investigate_reasons(s["computed_signal"], fsig, s.get("model"), _comps, vr,
+                                           ticker=s.get("ticker"),
+                                           forward_method=_signals.forward_method_from(_comps, base, fwd))   # 2026-11-23
+        if _signals.on_investigate_list(s.get("in_portfolio"), s["computed_signal"], fsig, s.get("ticker")):
+            investigate.append({**s, "fwd_vr": fvr, "fwd_signal": fsig,
+                                "why": "; ".join(why) or "no warning signs"})
+    w("## Investigate - Model vs Forward")
+    w("")
+    w("Stocks I am investigating this week: Strong Buys outside my portfolio and Strong Sells inside it, on "
+      "either my model or the forward (recovery-case) view. The forward view rebuilds EPV on next year's "
+      "consensus earnings where current earnings are too depressed or volatile for the model to use. "
+      "\"Why\" lists any warning signs: the target rests on one method or on consensus, the forward view "
+      "disagrees, or the signal hinges on one method.")
+    w("")
+    if investigate:
+        w("| Company | Ticker | Model Signal | Model VR | Forward Signal | Forward VR | Why |")
+        w("|---|---|---|---|---|---|---|")
+        for s in sorted(investigate, key=lambda x: x["ticker"]):
+            w(f"| {s['company']} | {s['ticker']} | {fmt_signal(s['computed_signal'])} | {fmt_vr(s['value_ratio'])} | "
+              f"{fmt_signal(s['fwd_signal'])} | {fmt_vr(round(s['fwd_vr'], 3))} | {s['why']} |")
+    else:
+        w("No stocks this week.")
     w("")
     w("---")
     w("")

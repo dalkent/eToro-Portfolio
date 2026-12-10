@@ -82,7 +82,9 @@ def load_etoro():
 
     data = json.loads(MASTER_JSON.read_text(encoding="utf-8"))
     sheets = data.get("sheets") or {}
-    gbpusd = _to_float(data.get("assumptions", {}).get("GBP/USD"), default=1.27)
+    _assump = data.get("assumptions", {}) or {}
+    # JSON stores the rate under assumptions.rates["GBP/USD"]; the old flat key is kept as a fallback.
+    gbpusd = _to_float((_assump.get("rates") or {}).get("GBP/USD") or _assump.get("GBP/USD"), default=1.34)
 
     holdings, cash_usd, open_divs_usd = [], 0.0, 0.0
     for obj in (sheets.get("portfolio") or {}).get("objects") or []:
@@ -789,6 +791,9 @@ def write_combined_json(etoro, t212, gbpusd):
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "gbpusd": gbpusd,
         "total_value_gbp": total_value_gbp,
+        # total_value_gbp = holdings only (excl. cash). Cash-inclusive total below matches by_broker.
+        "total_cash_gbp":  (et_t.get("cash_gbp", 0) or 0) + (t2_t.get("free_gbp", 0) or 0),
+        "total_value_incl_cash_gbp": total_value_gbp + (et_t.get("cash_gbp", 0) or 0) + (t2_t.get("free_gbp", 0) or 0),
         "total_pnl_gbp":   total_pnl_gbp,
         "positions":       len(holdings),
         "by_broker": {
