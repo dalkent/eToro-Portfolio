@@ -10,7 +10,8 @@ REM   2. git add . / commit / push
 REM   3. Cloudflare auto-deploys within ~60 seconds
 REM
 REM Flags:
-REM   --revalue   Re-run valuation.py + sync_xlsx_to_vault.py first.
+REM   --revalue   Re-run valuation.py + sync_xlsx_to_vault.py first, via
+REM               run_daily.py (eToro Sync lock + Drive copy down/upload).
 REM               Use when the eToro workbook has changed and the JSON cache
 REM               needs to be rebuilt before the site reads it.
 REM
@@ -34,6 +35,14 @@ setlocal enabledelayedexpansion
 
 set "ETORO_DIR=C:\Users\Neil\ClaudeCode\eToro"
 set "SITE_DIR=C:\Users\Neil\ClaudeCode\daleyvaluations-site"
+
+REM ---- Pull latest code first (warn and continue on failure) ----
+set GIT_TERMINAL_PROMPT=0
+pushd "%ETORO_DIR%"
+echo [pre] git pull --ff-only (eToro) ...
+git pull --ff-only
+if errorlevel 1 echo WARNING: git pull failed - running local code
+popd
 
 set REVALUE=0
 set TRACKER=0
@@ -69,32 +78,17 @@ REM ---- Step A: optional revalue ----
 if not %REVALUE%==1 goto stepb
 
 echo.
-echo [A0] Backing up xlsx + json (rolling 14-day)...
+echo [A] Revalue via run_daily.py (lock, copy down from Drive, backup,
+echo     valuation.py, sync_xlsx_to_vault.py, upload to Drive eToro Sync)...
 pushd "%ETORO_DIR%"
-"%PYTHON%" scripts\backup_xlsx.py
-echo.
-echo [A1] Re-running valuations...
-"%PYTHON%" scripts\valuation.py
+"%PYTHON%" run_daily.py
 if errorlevel 1 goto revalue_fail
-echo.
-echo [A2] Exporting xlsx to JSON cache (atomic write)...
-"%PYTHON%" scripts\sync_xlsx_to_vault.py
-if errorlevel 1 goto sync_fail
-echo.
-echo [A3] Mirroring fresh files to Google Drive eToro Sync...
-"%PYTHON%" scripts\mirror_to_drive.py
-if errorlevel 1 echo WARNING: mirror_to_drive.py failed - Drive may be stale until next run.
 popd
 goto stepb
 
 :revalue_fail
 popd
-echo ERROR: valuation.py failed.
-exit /b 1
-
-:sync_fail
-popd
-echo ERROR: sync_xlsx_to_vault.py failed.
+echo ERROR: revalue failed (run_daily.py) - see above. Site not rebuilt.
 exit /b 1
 
 REM ---- Step B: rebuild site ----

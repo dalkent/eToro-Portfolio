@@ -15,10 +15,21 @@ REM Use:
 REM   eToro.bat                 — full run (~3-4 min)
 REM   eToro.bat --no-sync       — skip eToro API, just revalue + regen dashboard
 REM   eToro.bat --dash          — skip sync + valuations, just regen dashboard
+REM
+REM run_all.py takes a lock in Drive eToro Sync (so the PC and Mac never run at
+REM once), copies the data down from Drive first and uploads it at the end.
+REM Extra flags: --force-lock (replace a stale lock), --allow-dirty.
 REM ============================================================================
 
 setlocal
 cd /d "%~dp0"
+
+REM Code travels by GitHub: pull first so both machines run the same code.
+REM A failed pull only warns; the run carries on with the local code.
+set GIT_TERMINAL_PROMPT=0
+echo [pre] git pull --ff-only ...
+git pull --ff-only
+if errorlevel 1 echo WARNING: git pull failed - running local code
 
 set PYTHON=
 if exist "D:\Anaconda\python.exe"               set PYTHON=D:\Anaconda\python.exe

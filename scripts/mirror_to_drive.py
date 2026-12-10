@@ -2,16 +2,21 @@
 """
 mirror_to_drive.py
 ──────────────────
-Mirror the canonical data files from C:\\Users\\Neil\\ClaudeCode\\eToro to the
-Google Drive 'eToro Sync' folder so the Mac (and any other reader) sees fresh
-data without needing a GitHub pull.
+Mirror files to the Google Drive 'eToro Sync' folder.
 
-Mirrored files:
-  data/eToro_Master.xlsx        - upstream master spreadsheet
-  data/etoro_master.json        - canonical JSON cache (source of truth for readers)
+Since 2026-12-10 the shared data files (xlsx, etoro_master.json, ...) are
+uploaded by scripts/run_guard.py, which holds the run lock and refuses to
+overwrite Drive if the other machine wrote it mid-run. run_all.py and
+run_daily.py go through the guard and then call mirror_extras() here.
+
+mirror_extras() - PC-only extras, copied up from the PC only (the Mac never
+                  overwrites them):
   data/bookmarks.json           - manually curated, PC only
   dashboards/dashboard2.html    - briefing source shell (hand-crafted)
   dashboards/health_dashboard.html - health source shell (hand-crafted)
+
+mirror()        - extras plus the data files, unguarded. Kept for running by
+                  hand; prefer run_daily.py, which takes the lock.
 
 This script is idempotent and safe to call from any BAT or python runner.
 It exits 0 if all files mirror successfully, or if a source file simply
@@ -41,17 +46,30 @@ BASE_DIR  = REPO_DIR
 DRIVE_DIR = SYNC_DIR
 
 # (source subdir relative to BASE_DIR, filename)
-MIRROR_FILES = [
+DATA_FILES = [
     ("data",       "eToro_Master.xlsx"),
     ("data",       "etoro_master.json"),
+]
+EXTRA_FILES = [
     ("data",       "bookmarks.json"),
     ("dashboards", "dashboard2.html"),
     ("dashboards", "health_dashboard.html"),
 ]
+MIRROR_FILES = DATA_FILES + EXTRA_FILES
 
 
-def mirror(quiet: bool = False) -> int:
+def mirror_extras(quiet: bool = False) -> int:
+    """PC-only extras. On any other OS this is a no-op (the PC is their master)."""
+    if sys.platform != "win32":
+        if not quiet:
+            print("  extras (bookmarks, HTML shells): skipped - PC only")
+        return 0
+    return mirror(quiet=quiet, files=EXTRA_FILES)
+
+
+def mirror(quiet: bool = False, files=None) -> int:
     """Copy each mirror file from local to Drive. Returns count of successful copies."""
+    files = MIRROR_FILES if files is None else files
     ok = 0
     fail = 0
     skip = 0
@@ -61,7 +79,7 @@ def mirror(quiet: bool = False) -> int:
         print(f"ERROR: cannot create Drive folder {DRIVE_DIR}: {e}", file=sys.stderr)
         return -1
 
-    for src_subdir, fname in MIRROR_FILES:
+    for src_subdir, fname in files:
         src = BASE_DIR / src_subdir / fname
         dest = DRIVE_DIR / fname
         if not src.exists():

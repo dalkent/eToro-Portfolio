@@ -30,28 +30,25 @@ echo ============================================================ >> %LOG%
 echo  eToro Hourly Refresh  [%date% %time%] >> %LOG%
 echo ============================================================ >> %LOG%
 
-:: ── 1. Valuations (run_daily.py) ──────────────────────────────────────────────
-echo Running run_daily.py ... >> %LOG%
-"%PYTHON%" run_daily.py >> %LOG% 2>&1
+:: ── 0. Pull latest code (never stops the job; no prompts when hidden) ───────
+set GIT_TERMINAL_PROMPT=0
+set GCM_INTERACTIVE=never
+git pull --ff-only >> %LOG% 2>&1
+if errorlevel 1 echo WARNING: git pull failed - running local code >> %LOG%
+
+:: ── 1. Valuations + portfolio sync (run_daily.py) ─────────────────────────────
+:: run_daily.py holds the eToro Sync lock, copies data down from Drive, runs
+:: valuation + JSON export + sync_portfolio.py (--with-portfolio, only if the
+:: API keys are set) and uploads. sync_portfolio.py used to run here as a
+:: separate step after the upload, so its changes reached Drive an hour late
+:: and could be overwritten by a copy-down; it now runs inside the lock.
+echo Running run_daily.py --with-portfolio ... >> %LOG%
+"%PYTHON%" run_daily.py --with-portfolio >> %LOG% 2>&1
 set RC1=%ERRORLEVEL%
 if %RC1%==0 (
     echo run_daily.py OK >> %LOG%
 ) else (
     echo WARNING: run_daily.py exited %RC1% >> %LOG%
-)
-
-:: ── 2. Portfolio sync (sync_portfolio.py) — only if API keys present ──────────
-if defined ETORO_PUBLIC_API_KEY (
-    if defined ETORO_USER_KEY (
-        echo Running sync_portfolio.py ... >> %LOG%
-        "%PYTHON%" scripts\sync_portfolio.py >> %LOG% 2>&1
-        set RC2=%ERRORLEVEL%
-        if %RC2%==0 (
-            echo sync_portfolio.py OK >> %LOG%
-        ) else (
-            echo WARNING: sync_portfolio.py exited %RC2% >> %LOG%
-        )
-    )
 )
 
 echo Hourly refresh complete [%date% %time%] >> %LOG%

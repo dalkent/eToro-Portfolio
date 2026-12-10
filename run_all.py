@@ -14,6 +14,12 @@ Usage:
   python run_all.py --dash     # skip sync & valuations, just regenerate dashboard
   python run_all.py --no-sync  # skip eToro API sync, run valuations + dashboard only
 
+Both machines (2026-12-10): the whole run is wrapped in scripts/run_guard.py.
+It refuses to run with uncommitted pipeline code (--allow-dirty overrides),
+takes a lock in Drive eToro Sync so the PC and Mac never run at once
+(--force-lock replaces a stale one), copies the shared data files down from
+Drive first, and uploads them at the end only if Drive did not change mid-run.
+
 Output:
   eToro_dashboard.html — open in any browser. No server required.
 """
@@ -33,6 +39,7 @@ PYTHON   = sys.executable
 
 sys.path.insert(0, str(SCRIPTS))
 from paths import UPLOAD_DIR
+from run_guard import Guard, GuardError, add_cli_flags
 
 
 def load_env(path: Path):
@@ -63,6 +70,7 @@ def main():
     parser.add_argument("--dash",    action="store_true", help="Regenerate dashboard only (no API calls)")
     parser.add_argument("--no-sync", action="store_true", help="Skip eToro portfolio sync, run valuations + dashboard")
     parser.add_argument("--open",    action="store_true", help="Open eToro_dashboard.html in browser when done")
+    add_cli_flags(parser)
     args = parser.parse_args()
 
     print("=" * 56)
@@ -72,6 +80,19 @@ def main():
 
     load_env(ENV_FILE)
 
+    try:
+        with Guard(label="run_all", force_lock=args.force_lock,
+                   allow_dirty=args.allow_dirty) as guard:
+            rc = pipeline(args, guard)
+    except GuardError as e:
+        print(f"\n  STOPPED: {e}\n")
+        return 3
+
+    print(f"\n[{datetime.now().strftime('%H:%M:%S')}] Done{'' if rc == 0 else f' (upload exit {rc})'}.\n")
+    return rc
+
+
+def pipeline(args, guard) -> int:
     if not args.dash:
         # Backup BEFORE any write to the xlsx, so a corrupted save can be rolled back.
         run("Step 0 — Backing up xlsx + json (rolling 14-day) ...", SCRIPTS / "backup_xlsx.py")
@@ -107,20 +128,10 @@ def main():
     else:
         print("\n  WARNING: eToro_dashboard.html not found — check for errors above")
 
-    # ── Mirror data + source-HTML shells to Google Drive eToro Sync.
-    # Delegated to scripts/mirror_to_drive.py so every BAT/runner uses the same
-    # logic. PC is the data master; Mac and other consumers read from Drive.
-    # mirror_to_drive resolves the drive path via paths.py, so this works on
-    # both Windows and macOS.
-    print(f"\n[{datetime.now().strftime('%H:%M:%S')}] Mirroring to Google Drive eToro Sync ...")
-    try:
-        import mirror_to_drive  # type: ignore
-        mirror_to_drive.mirror(quiet=False)
-    except Exception as e:
-        print(f"  WARNING: mirror_to_drive failed - {e}")
-
-    print(f"\n[{datetime.now().strftime('%H:%M:%S')}] Done.\n")
+    # ── Upload data to Google Drive eToro Sync (run_guard: refuses if the other
+    # machine wrote Drive mid-run), then the PC-only extras via mirror_to_drive.
+    return guard.upload()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
