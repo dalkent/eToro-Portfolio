@@ -177,8 +177,11 @@ def update_history(args, fs_date: date, notes: list[str]) -> tuple[dict[str, flo
                 sources[m] = "etoro_api"
                 notes.append(f"Added {m}: {v:+.2f}% from eToro gain/monthly.")
             elif abs(hist[m] - v) > 0.005:
-                notes.append(f"WARNING {m}: history has {hist[m]:+.2f}%, eToro now says {v:+.2f}%. "
-                             f"History kept; check the Stats tab.")
+                msg = (f"{m}: history has {hist[m]:+.2f}%, eToro now says {v:+.2f}%. "
+                       f"History kept; check the Stats tab.")
+                if args.strict:
+                    sys.exit(f"STOP (--strict): eToro revised a past month. {msg} Nothing written.")
+                notes.append("WARNING " + msg)
     if args.ret is not None:
         if target in hist and abs(hist[target] - args.ret) > 0.005:
             notes.append(f"{target}: manual override {args.ret:+.2f}% replaces {hist[target]:+.2f}%.")
@@ -190,8 +193,7 @@ def update_history(args, fs_date: date, notes: list[str]) -> tuple[dict[str, flo
     if missing:
         sys.exit(f"Returns history has no value for {', '.join(missing)}. "
                  f"Pass --return for {target} or --inputs with the eToro gains.")
-    if not args.no_save_history:
-        save_history(hist, sources)
+    args.pending_history = (hist, sources)   # saved only after the drafts are written
     return {m: hist[m] for m in months}, target
 
 
@@ -214,6 +216,8 @@ def benchmark_monthly(first: str, last: str) -> pd.DataFrame:
         else:
             c, d = h["Close"], h.get("Dividends", pd.Series(0, index=h.index))
             tr = ((c + d.fillna(0)) / c.shift(1)).fillna(1).cumprod()
+        if tr.index.max() < month_end(last) - pd.Timedelta(days=5):
+            sys.exit(f"Yahoo data for {t} ends {tr.index.max():%d %b %Y}: {last} is not complete there yet.")
         me = tr.resample("ME").last()
         me.index = me.index.to_period("M").astype(str)
         if last not in me.index:
@@ -526,6 +530,8 @@ def main() -> int:
     ap.add_argument("--date", help="Factsheet date, YYYY-MM-DD (default today)")
     ap.add_argument("--out-dir", default=str(UPLOAD_DIR))
     ap.add_argument("--no-save-history", action="store_true", help="do not write returns_history.csv")
+    ap.add_argument("--strict", action="store_true",
+                    help="stop before writing anything if eToro revised a past month (scheduled runs)")
     args = ap.parse_args()
 
     args.inputs_data = json.loads(Path(args.inputs).read_text()) if args.inputs else {}
@@ -573,6 +579,7 @@ def main() -> int:
     imgs = {"growth": growth_chart(r, b, str(base)), "alloc": allocation_chart(hold["asset"])}
 
     out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
     drafts = {v: render(v, ctx, m, hold, hist, imgs) for v in TEMPLATES}
     for v, html in drafts.items():
         if re.search(r"[£$€]\s?\d", re.sub(r"data:image/png;base64,[^\"]+", "", html)):
@@ -592,6 +599,8 @@ def main() -> int:
         assert dest.name.endswith("_DRAFT.html")
         dest.write_text(html, encoding="utf-8")
         print(f"wrote {dest}")
+    if not args.no_save_history:
+        save_history(*args.pending_history)
     note_path = out_dir / f"Factsheet change note {fs_date.isoformat()}.md"
     note_path.write_text(change_note(fs_date, drafts, notes, m, target), encoding="utf-8")
     print(f"wrote {note_path}")
