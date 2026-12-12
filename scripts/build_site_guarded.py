@@ -40,6 +40,9 @@ from run_guard import Guard, GuardError, add_cli_flags  # noqa: E402
 
 
 def main() -> int:
+    # Child output goes straight to the terminal: flush ours line by line so
+    # the guard's messages stay in order with build_site.py's.
+    sys.stdout.reconfigure(line_buffering=True)
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
     add_cli_flags(ap)
     args = ap.parse_args()
