@@ -6,9 +6,11 @@
 #
 # Default behaviour (same as website.bat):
 #   0. git pull --ff-only in the eToro repo (warns and carries on if it fails)
-#   1. scripts/build_site.py --refresh-prices   (in the site repo)
-#   2. scripts/check_signals.py                 (blocks the deploy on a FAIL)
-#   3. git add . / commit / push in the site repo; Cloudflare deploys in ~60 s
+#   1. scripts/build_site_guarded.py: inside the eToro Sync run guard (lock,
+#      copy down incl. public_signal_log.csv), build_site.py --refresh-prices
+#      in the site repo, check_signals.py (blocks the deploy on a FAIL), then
+#      upload the updated signal log to Drive
+#   2. git add . / commit / push in the site repo; Cloudflare deploys in ~60 s
 #
 # Flags:
 #   --revalue    Re-run valuations first via run_daily.py: eToro Sync lock,
@@ -17,6 +19,8 @@
 #   --tracker    Also lock the FTSE Tracker .md to vault Drafts and render the
 #                hero + 6 table PNGs (Tuesday Substack flow).
 #   --no-deploy  Build the site locally only - don't commit or push.
+#                (The signal log is still synced through Drive.)
+#   --force-lock / --allow-dirty   Passed to the run guard (see run_guard.py).
 #
 # The site repo is SITE_REPO from scripts/paths.py
 # (~/ClaudeCode/daleyvaluations-site unless SITE_REPO is set).
@@ -37,12 +41,13 @@ fi
 PY="$ETORO_DIR/.venv/bin/python"
 export PYTHONIOENCODING=utf-8
 
-REVALUE=0; TRACKER=0; NO_DEPLOY=0
+REVALUE=0; TRACKER=0; NO_DEPLOY=0; GUARD_FLAGS=""
 for a in "$@"; do
   case "$a" in
     --revalue)   REVALUE=1 ;;
     --tracker)   TRACKER=1 ;;
     --no-deploy) NO_DEPLOY=1 ;;
+    --force-lock|--allow-dirty) GUARD_FLAGS="$GUARD_FLAGS $a" ;;
     *) echo "WARNING: unknown flag $a (ignored)" ;;
   esac
 done
@@ -63,32 +68,34 @@ SITE_DIR="$("$PY" -c 'import sys; sys.path.insert(0,"scripts"); from paths impor
 if [ "$REVALUE" = "1" ]; then
   echo
   echo "[A] Revalue via run_daily.py ..."
-  if ! "$PY" run_daily.py; then
+  if ! "$PY" run_daily.py $GUARD_FLAGS; then
     echo "ERROR: revalue failed (run_daily.py) - see above. Site not rebuilt."
     exit 1
   fi
 fi
 
-# ---- Step B: rebuild site ----
+# ---- Step B: rebuild site + check signals, inside the run guard ----
+# build_site_guarded.py takes the eToro Sync lock, copies down from Drive
+# (incl. public_signal_log.csv), runs build_site.py --refresh-prices and
+# check_signals.py, then uploads the updated signal log. Exit codes:
+# 1 build, 2 signal check, 3 Drive upload, 4 guard refused.
 echo
-echo "[B] Rebuilding daleyvaluations.com from JSON + fresh prices..."
+echo "[B] Site build inside the run guard (lock, copy down, build, check, upload)..."
 if [ ! -d "$SITE_DIR" ]; then
   echo "ERROR: Site directory not found: $SITE_DIR"
   exit 1
 fi
+"$PY" scripts/build_site_guarded.py $GUARD_FLAGS
+rc=$?
+case $rc in
+  0) ;;
+  1) echo "ERROR: build_site.py failed."; exit 1 ;;
+  2) echo "ERROR: signal check failed. Site was built locally but NOT deployed."
+     echo "       See the FAIL lines above."; exit 1 ;;
+  3) echo "ERROR: Drive upload refused or failed. Site was built locally but NOT deployed."; exit 1 ;;
+  *) echo "ERROR: run guard refused to start (see above). Site not rebuilt."; exit 1 ;;
+esac
 cd "$SITE_DIR" || exit 1
-if ! "$PY" scripts/build_site.py --refresh-prices; then
-  echo "ERROR: build_site.py failed."
-  exit 1
-fi
-
-echo
-echo "[B2] Checking site signals against signals.py + JSON..."
-if ! "$PY" "$ETORO_DIR/scripts/check_signals.py" --site "$SITE_DIR"; then
-  echo "ERROR: signal check failed. Site was built locally but NOT deployed."
-  echo "       See the FAIL lines above."
-  exit 1
-fi
 
 # ---- Step C: optional deploy ----
 if [ "$NO_DEPLOY" = "1" ]; then
