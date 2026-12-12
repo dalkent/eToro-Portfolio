@@ -56,14 +56,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from paths import REPO_DIR, SYNC_DIR, DATA_DIR  # noqa: E402
 
 # Files that live in data/ and are shared through Drive eToro Sync.
-# public_signal_log.csv is also in eToro Sync but no script in this repo
-# writes it, so it is not synced from here.
+# public_signal_log.csv is written by the site build (daleyvaluations-site
+# scripts/build_site.py), which website.command / website.bat run inside the
+# guard via scripts/build_site_guarded.py (2026-12-12).
 SYNC_FILES = [
     "eToro_Master.xlsx",
     "etoro_master.json",
     "combined_portfolio.json",
     "under_offer.json",
+    "public_signal_log.csv",
 ]
+
+# Append-style logs: when both copies changed, merge them instead of letting
+# Drive win (see merge_signal_log). Rows are kept per date from whichever copy
+# built that date last.
+MERGE_FILES = {"public_signal_log.csv"}
 
 LOCK_NAME      = "_run.lock"
 LOCK_STALE_MIN = 30
@@ -77,6 +84,7 @@ GUARDED_CODE = [
     "scripts/generate_*.py",
     "scripts/build_site.py",
     "scripts/run_guard.py",
+    "scripts/build_site_guarded.py",
     "run_all.py",
     "run_daily.py",
 ]
@@ -243,6 +251,52 @@ def _save_conflict(p: Path, why: str) -> Path:
     return dest
 
 
+def merge_signal_log(local: Path, drive: Path) -> int:
+    """Merge the Drive copy of a per-date CSV log into the local copy, in place.
+
+    The site build rewrites all rows for today on every build, so each date's
+    rows belong together. For each date, the rows come from whichever copy has
+    the later built_at for that date (ties go to Drive). Dates in only one copy
+    are kept. Returns the number of rows written."""
+    import csv
+
+    def read(p: Path):
+        with open(p, encoding="utf-8", newline="") as f:
+            r = csv.DictReader(f)
+            return list(r.fieldnames or []), list(r)
+
+    lf, lrows = read(local)
+    df, drows = read(drive)
+    fields = df or lf
+    for c in lf:
+        if c not in fields:
+            fields.append(c)
+
+    def by_date(rows):
+        out: dict[str, list] = {}
+        for row in rows:
+            out.setdefault(row.get("date", ""), []).append(row)
+        return out
+
+    ld, dd = by_date(lrows), by_date(drows)
+    merged = []
+    for date in sorted(set(ld) | set(dd)):
+        lr, dr = ld.get(date), dd.get(date)
+        if lr and dr:
+            lb = max(r.get("built_at", "") for r in lr)
+            db = max(r.get("built_at", "") for r in dr)
+            merged.extend(lr if lb > db else dr)
+        else:
+            merged.extend(lr or dr)
+    tmp = local.with_suffix(".merge.tmp")
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(merged)
+    os.replace(tmp, local)
+    return len(merged)
+
+
 # ── copy down / upload ────────────────────────────────────────────────────────
 def copy_down() -> dict:
     """Bring Drive copies into data/. Returns the Drive stats seen (for upload)."""
@@ -271,6 +325,14 @@ def copy_down() -> dict:
         else:
             why = "no sync record" if last is None else "both changed"
             _save_conflict(dst, why)
+            if fname in MERGE_FILES:
+                try:
+                    n = merge_signal_log(dst, src)
+                    print(f"    {fname}: merged with Drive ({why}), {n} rows - uploads at the end")
+                    state[fname] = drive_h  # local now differs, so upload pushes the merge
+                    continue
+                except Exception as e:
+                    print(f"    {fname}: merge failed ({e}) - taking Drive copy")
             shutil.copy2(src, dst)
             print(f"    {fname}: copied from Drive ({why})")
         state[fname] = drive_h
