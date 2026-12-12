@@ -17,7 +17,7 @@ def _resolve_drive() -> Path:
         return Path(os.path.expanduser("~")) / "My Drive"
     home = Path.home()
     candidates = [
-        home / "Library" / "CloudStorage" / "GoogleDrive-ndaley1313@gmail.com" / "My Drive",
+        *sorted((home / "Library" / "CloudStorage").glob("GoogleDrive-*/My Drive")),
         home / "Google Drive" / "My Drive",
         home / "Google Drive",
     ]
