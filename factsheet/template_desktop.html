@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FTSE Valuation Portfolio — Investor Factsheet v2 | Neil Daley</title>
+<!-- Chart.js removed: charts are now static images -->
+<style>
+  @page { size: 380mm 270mm; margin: 0; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Georgia', serif; background: #fff; color: #1a1a1a; font-size: 11px; line-height: 1.4; }
+
+  .page { width: 100%; max-width: 1080px; margin: 0 auto; background: #fff; border-left: 3px solid #1a2e4a; border-right: 3px solid #1a2e4a; }
+
+  /* Header */
+  .header { background: #1a2e4a; color: #fff; padding: 6px 20px 6px; display: flex; justify-content: space-between; align-items: flex-start; }
+  .header-left h1 { font-size: 21px; font-weight: normal; letter-spacing: 0.5px; margin-bottom: 3px; }
+  .header-left .subtitle { font-size: 11px; color: #a8bcd0; font-style: italic; }
+  .header-right { text-align: right; font-size: 11px; color: #a8bcd0; line-height: 1.8; }
+  .header-right .mgr { font-size: 13px; color: #fff; font-weight: bold; }
+  .accent-bar { height: 4px; background: linear-gradient(90deg, #c9a84c, #e8d5a3, #c9a84c); }
+
+  /* Key stats */
+  .key-stats { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid #e0e0d8; }
+  .stat-cell { padding: 3px 10px; text-align: center; border-right: 1px solid #e0e0d8; }
+  .stat-cell:last-child { border-right: none; }
+  .stat-cell .lbl { font-size: 8.5px; text-transform: uppercase; letter-spacing: 0.8px; color: #888; margin-bottom: 3px; font-family: Arial, sans-serif; }
+  .stat-cell .val { font-size: 17px; color: #1a2e4a; font-weight: bold; font-family: Arial, sans-serif; }
+  .stat-cell .val.pos { color: #2e7d3f; }
+  .stat-cell .val.neg { color: #c0392b; }
+  .stat-cell .sub { font-size: 9px; color: #aaa; margin-top: 2px; font-family: Arial, sans-serif; }
+
+  /* Body layout: 3 columns */
+  .body { display: grid; grid-template-columns: 1.2fr 1fr; border-top: none; overflow: hidden; }
+  .col { padding: 12px 14px; }
+  .col:not(:last-child) { border-right: 1px solid #e0e0d8; }
+
+  .section-title { font-size: 8.5px; text-transform: uppercase; letter-spacing: 1px; color: #1a2e4a; border-bottom: 2px solid #c9a84c; padding-bottom: 3px; margin-bottom: 7px; font-family: Arial, sans-serif; font-weight: bold; }
+
+  /* Chart containers */
+  .chart-wrap { position: relative; width: 100%; margin-bottom: 6px; }
+  .chart-legend { display: flex; gap: 12px; margin-bottom: 8px; font-family: Arial, sans-serif; font-size: 9px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 4px; flex-shrink: 0; }
+  .legend-item { display: flex; align-items: center; }
+
+  /* Heatmap */
+  .heatmap { width: 100%; border-collapse: collapse; font-family: Arial, sans-serif; font-size: 8px; margin-bottom: 4px; }
+  .heatmap th { background: #1a2e4a; color: #fff; padding: 2px 1px; text-align: center; font-weight: normal; font-size: 7px; }
+  .heatmap td { padding: 2px 1px; text-align: center; border: 1px solid #e0e0d8; font-size: 7px; }
+  .heatmap td.yr { font-weight: bold; background: #f5f5f0; color: #1a2e4a; text-align: left; padding-left: 4px; }
+  .heatmap td.ann { font-weight: bold; background: #eef2f7; color: #1a2e4a; }
+  .h5p{background:#1a6e2e;color:#fff} .h2p{background:#4caf50;color:#fff} .h0p{background:#a5d6a7}
+  .h0n{background:#ef9a9a} .h2n{background:#e53935;color:#fff} .h5n{background:#8b0000;color:#fff}
+  .hna{background:#f5f5f0;color:#ccc}
+
+  /* Risk grid */
+  .risk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 7px; }
+  .risk-item { background: #f5f5f0; padding: 7px 8px; border-left: 2.5px solid #c9a84c; }
+  .risk-item .rl { font-family: Arial, sans-serif; font-size: 7.5px; text-transform: uppercase; color: #888; margin-bottom: 2px; }
+  .risk-item .rv { font-size: 12px; font-weight: bold; color: #1a2e4a; font-family: Arial, sans-serif; }
+  .risk-item .rn { font-size: 7.5px; color: #aaa; font-family: Arial, sans-serif; }
+
+  /* Benchmark table */
+  .bench-table { width: 100%; border-collapse: collapse; font-family: Arial, sans-serif; font-size: 9.5px; margin-bottom: 5px; }
+  .bench-table th { background: #1a2e4a; color: #fff; padding: 4px 5px; font-weight: normal; font-size: 9px; text-align: center; }
+  .bench-table th:first-child { text-align: left; }
+  .bench-table td { padding: 4px 5px; border-bottom: 1px solid #f0f0ea; text-align: center; }
+  .bench-table td:first-child { font-weight: bold; text-align: left; }
+  .bench-table tr:nth-child(even) td { background: #f9f9f6; }
+  .pos { color: #2e7d3f; } .neg { color: #c0392b; }
+
+  /* Strategy */
+  .strategy-text { font-size: 10px; line-height: 1.5; color: #333; margin-bottom: 7px; }
+  .strategy-text p { margin-bottom: 5px; }
+  .highlight-box { background: #f0f4f8; border-left: 3.5px solid #1a2e4a; padding: 6px 9px; font-size: 9.5px; font-family: Arial, sans-serif; color: #444; margin-bottom: 8px; line-height: 1.55; }
+  .highlight-box b { color: #1a2e4a; }
+
+  /* Allocation bars */
+  .alloc-row { display: flex; align-items: center; margin-bottom: 5px; font-family: Arial, sans-serif; font-size: 10px; }
+  .alloc-label { width: 120px; color: #444; flex-shrink: 0; font-size: 9.5px; }
+  .alloc-bar-wrap { flex: 1; background: #e8e8e0; height: 8px; border-radius: 2px; margin: 0 6px; }
+  .alloc-bar { height: 8px; border-radius: 2px; background: #1a2e4a; }
+  .alloc-pct { width: 32px; text-align: right; font-weight: bold; color: #1a2e4a; font-size: 9.5px; }
+
+  /* Pie chart wrapper */
+  .pie-wrap { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .pie-canvas-wrap { width: 110px; flex-shrink: 0; }
+  .pie-legend { font-family: Arial, sans-serif; font-size: 9px; }
+  .pie-legend-row { display: flex; align-items: center; margin-bottom: 4px; }
+  .pie-dot { width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; flex-shrink: 0; }
+
+  /* Holdings */
+  .hold-table { width: 100%; border-collapse: collapse; font-family: Arial, sans-serif; font-size: 10px; margin-bottom: 6px; }
+  .hold-table th { background: #1a2e4a; color: #fff; padding: 4px 5px; font-weight: normal; font-size: 9px; text-align: left; }
+  .hold-table th:not(:first-child) { text-align: center; }
+  .hold-table td { padding: 3.5px 5px; border-bottom: 1px solid #f0f0ea; }
+  .hold-table td:not(:first-child) { text-align: center; }
+  .hold-table tr:nth-child(even) td { background: #f9f9f6; }
+
+  /* Bio */
+  .bio-block { display: flex; gap: 10px; margin-bottom: 10px; }
+  .bio-initials { width: 44px; height: 44px; background: #1a2e4a; color: #c9a84c; font-size: 15px; font-weight: bold; display: flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 2px; font-family: Arial, sans-serif; }
+  .bio-text { font-size: 10.5px; color: #333; line-height: 1.6; }
+  .bio-text strong { color: #1a2e4a; }
+
+  /* CTA */
+  .cta-box { background: #f0f4f8; border-left: 3.5px solid #1a2e4a; padding: 8px 11px; font-size: 10px; font-family: Arial, sans-serif; color: #444; line-height: 1.6; margin-bottom: 0; }
+  .cta-box b { color: #1a2e4a; }
+
+  .note-text { font-size: 7.5px; color: #aaa; font-family: Arial, sans-serif; margin-bottom: 5px; }
+
+  /* Footer */
+  .footer-section { padding: 3px 18px; border-top: 1px solid #e0e0d8; }
+  .disclaimer { font-size: 8px; color: #888; font-family: Arial, sans-serif; line-height: 1.4; margin-bottom: 0; }
+  .footer { background: #1a2e4a; color: #a8bcd0; padding: 5px 18px; display: flex; justify-content: space-between; font-family: Arial, sans-serif; font-size: 8.5px; }
+  .footer a { color: #c9a84c; text-decoration: none; }
+
+
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="header-left">
+      <h1>FTSE Valuation Portfolio</h1>
+      <div class="subtitle">Systematic value investing — UK &amp; international equities | Skin in the game: live portfolio run on the same models published at daleyvaluations.com</div>
+    </div>
+    <div class="header-right">
+      <div class="mgr">Neil Daley, PhD, CFA</div>
+      <div>eToro Popular Investor  |  @Dalkent13</div>
+      <div>Factsheet date: {{FACTSHEET_DATE}}</div>
+    </div>
+  </div>
+  <div class="accent-bar"></div>
+
+  <!-- KEY STATS -->
+  <div class="key-stats">
+    <div class="stat-cell">
+      <div class="lbl">Total Return</div>
+      <div class="val {{TOTAL_CLS}}">{{TOTAL_RETURN_INT}}</div>
+      <div class="sub">{{PERIOD_DASH}}</div>
+    </div>
+    <div class="stat-cell">
+      <div class="lbl">CAGR</div>
+      <div class="val {{CAGR_CLS}}">{{CAGR}}</div>
+      <div class="sub">Annualised</div>
+    </div>
+    <div class="stat-cell">
+      <div class="lbl">Risk Score</div>
+      <div class="val">{{RISK_SCORE}} / 7</div>
+      <div class="sub">eToro scale</div>
+    </div>
+    <div class="stat-cell">
+      <div class="lbl">Holdings</div>
+      <div class="val">{{HOLDINGS_COUNT}}</div>
+      <div class="sub">Across {{MARKETS_COUNT}} markets</div>
+    </div>
+  </div>
+
+  <!-- BODY: 3 COLUMNS -->
+  <div class="body">
+
+    <!-- COL 1: Growth Chart + Heatmap + Risk + Portfolio Manager -->
+    <div class="col">
+      <div class="section-title" style="margin-top:4px;">Portfolio Manager</div>
+      <div class="bio-block">
+        <div class="bio-initials">ND</div>
+        <div class="bio-text">
+          <strong>Neil Daley, PhD, CFA</strong><br>
+          20+ years in finance. CFA charterholder. Proprietary DCF, DDM &amp; EPV models covering 100+ FTSE stocks. Publishes weekly on <em>FTSE Valuation Insights</em> (Substack).
+        </div>
+      </div>
+
+      <div class="cta-box">
+        <b>Copy on eToro:</b> Search <b>Dalkent13</b> and click Copy. All trades replicate automatically.<br>
+        <b>Research:</b> daleyvaluations.substack.com<br>
+        <b>X / Twitter:</b> @Dalkent13
+      </div>
+
+
+      <div class="section-title">Portfolio Growth vs Benchmark (Rebased to 100)</div>
+      <div class="chart-legend">
+        <div class="legend-item"><span class="legend-dot" style="background:#1a2e4a"></span> FTSE Valuation Portfolio</div>
+        <div class="legend-item"><span class="legend-dot" style="background:#c9a84c"></span> S&amp;P 500 TR</div>
+        <div class="legend-item"><span class="legend-dot" style="background:#6a8aaa"></span> FTSE 100 TR</div>
+      </div>
+      <div class="chart-wrap" style="height:130px;">
+        <img src="{{GROWTH_IMG}}" style="width:100%;height:100%;object-fit:contain;" alt="Portfolio Growth Chart">
+      </div>
+      <p class="note-text">{{CHART_BASE}} = 100. S&amp;P 500 &amp; FTSE 100 total return (dividends reinvested), via SPY and ISF ETFs. Portfolio: eToro. Data to {{DATA_TO}}.</p>
+
+      <div class="section-title">Monthly Returns</div>
+      <table class="heatmap">
+        <thead>
+          <tr>
+            <th></th>
+            <th>J</th><th>F</th><th>M</th><th>A</th><th>M</th><th>J</th>
+            <th>J</th><th>A</th><th>S</th><th>O</th><th>N</th><th>D</th>
+            <th>Ann.</th>
+          </tr>
+        </thead>
+        <tbody>{{HEAT_ROWS}}
+        </tbody>
+      </table>
+      <p class="note-text">Source: eToro. USD returns. *2022 partial year ({{PARTIAL_2022}}). {{LAST_YEAR}} to {{DATA_TO_SHORT}}.</p>
+
+
+      <div class="section-title">Risk &amp; Downside Metrics</div>
+      <div class="risk-grid">
+        <div class="risk-item">
+          <div class="rl">Sharpe Ratio</div>
+          <div class="rv">{{SHARPE}}</div>
+          <div class="rn">vs {{RF}} risk-free</div>
+        </div>
+        <div class="risk-item">
+          <div class="rl">VaR (95%, monthly)</div>
+          <div class="rv">{{VAR95}}</div>
+          <div class="rn">Max expected monthly loss</div>
+        </div>
+        <div class="risk-item">
+          <div class="rl">Profitable Months</div>
+          <div class="rv">{{PROFIT_PCT}}</div>
+          <div class="rn">{{PROFIT_N}} of {{MONTHS_N}} months</div>
+        </div>
+        <div class="risk-item">
+          <div class="rl">Beta vs S&amp;P 500</div>
+          <div class="rv">~{{BETA}}</div>
+          <div class="rn">{{BETA_NOTE}}</div>
+        </div>
+      </div>
+      <div class="section-title">Sector Allocation</div>{{SECTOR_ROWS}}
+      
+      
+      
+      
+      
+      
+      
+      
+
+
+    </div>
+
+    <!-- COL 2: Philosophy + Benchmark + Allocations + Holdings -->
+    <div class="col">
+
+
+
+      <div class="section-title">Investment Philosophy</div>
+      <div class="strategy-text">
+        <p>Managed using a systematic valuation framework with full skin in the game — the same approach applied to professional strategy work. Every position is backed by a three-model blend calibrated to sector characteristics.</p>
+      </div>
+
+      <div class="highlight-box">
+        <b>Valuation:</b> DCF, DDM &amp; EPV across 100+ FTSE stocks. Bought at a discount to intrinsic value, sold at fair value — never on momentum.<br>
+        <b>Signals:</b> Strong Buy at Value Ratio ≥1.25 (target 25%+ above price), Buy ≥1.10, Fair Value ≥0.90, Sell ≥0.75, Strong Sell below.<br>
+        <b>Positioning:</b> Position size scales with the signal. Profits are taken as prices reach fair value. Assumptions: Risk-free 5.4% UK / 4.9% US | ERP 5.0% | Terminal growth 2.5%.
+      </div>
+
+      <div class="highlight-box" style="background:#eef4ee; border-color:#2e7d3f;">
+        <b style="color:#2e7d3f;">Track record:</b> {{SI_PORT}} since {{START_MONTH}} vs {{SI_SPX}} S&amp;P 500 and {{SI_FTSE}} FTSE 100. Model-driven, fully transparent — published weekly on <em>FTSE Valuation Insights</em> (Substack).
+      </div>
+
+
+      <div class="section-title">Performance vs Benchmark</div>
+      <table class="bench-table">
+        <thead>
+          <tr><th>Year</th><th>Portfolio</th><th>S&amp;P 500</th><th>FTSE 100</th></tr>
+        </thead>
+        <tbody>{{BENCH_ROWS}}
+        </tbody>
+      </table>
+      <p class="note-text">Total return (dividends reinvested), via SPY and ISF ETFs. *Partial year ({{PARTIAL_2022}} 2022). Since Inception = {{START_MONTH}} to {{DATA_TO}}. Portfolio: eToro.</p>
+
+      <div class="section-title">Asset Allocation</div>
+      <div class="pie-wrap">
+        <div class="pie-canvas-wrap">
+          <img src="{{ALLOC_IMG}}" style="width:110px;height:110px;" alt="Asset Allocation Chart">
+        </div>
+        <div class="pie-legend">{{PIE_ROWS}}
+        </div>
+      </div>
+      <p class="note-text" style="margin-top:-4px;">By current market value. Data: {{HOLDINGS_DATE}}.</p>
+
+      <div class="section-title">Top 10 Holdings</div>
+      <table class="hold-table">
+        <thead><tr><th>Company</th><th>Ticker</th><th>Weight</th><th>P&amp;L</th></tr></thead>
+        <tbody>{{HOLD_ROWS}}
+        </tbody>
+      </table>
+      <p class="note-text">Weight = share of the eToro portfolio incl. cash. P&amp;L from entry price. Data: {{HOLDINGS_DATE}}.</p>
+
+    </div>
+  </div>
+
+  <!-- DISCLAIMER + FOOTER -->
+  <div class="footer-section">
+    <div class="disclaimer">
+      <strong>Important information.</strong> This factsheet is for informational purposes only and does not constitute investment advice, a solicitation, or an offer to buy or sell any financial instrument. Past performance is not a reliable indicator of future results. Investments can fall as well as rise and you may get back less than you invest. The portfolio is managed on a personal basis and is not a regulated fund. Returns shown are gross of eToro platform fees. Risk metrics are calculated from monthly returns sourced from eToro. Benchmark returns are approximate total return indices. VaR is calculated using historical simulation. Cryptocurrency positions carry heightened risk. Produced by Neil Daley in a personal capacity.
+    </div>
+  </div>
+  <div class="footer">
+    <span>FTSE Valuation Portfolio &mdash; Neil Daley, PhD, CFA &mdash; @Dalkent13 (est. 2022)</span>
+    <span><a href="https://daleyvaluations.substack.com">Substack</a> &nbsp;|&nbsp; <a href="https://etoro.com/people/dalkent13">eToro</a> &nbsp;|&nbsp; <a href="https://x.com/Dalkent13">X</a> &mdash; {{FACTSHEET_MONTH}}</span>
+  </div>
+
+</div>
+
+<!-- charts rendered as static images -->
+</body>
+</html>
