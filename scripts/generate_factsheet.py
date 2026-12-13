@@ -81,7 +81,10 @@ ASSET_COLOURS = [("UK Equities", NAVY), ("US Equities", "#3a6ea5"),
 INTERNATIONAL_US_LISTED = {"UMC", "SHOP", "ONON"}
 # Display names where the master sheet's name reads badly (live Factsheet wording).
 NAME_OVERRIDES = {"III.L": "3i Group plc"}
-SECTORS_SHOWN = 8            # top N sectors, rest grouped as "Other"
+SECTORS_SHOWN = 7            # top N sectors, rest grouped as "Other", then Cash
+# Sector rows that are the same holdings as an asset-allocation slice: shown
+# with the same rounded % in both charts.
+SHARED_SLICES = {"Corp Bonds": "Corp Bond ETF", "Crypto": "Crypto (BTC)", "Cash": "Cash"}
 
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -285,11 +288,18 @@ def load_holdings() -> dict:
             asset["US Equities"] += v
     asset["Cash"] = cash
 
+    # Both charts use the same denominator: the whole eToro portfolio incl. cash.
     ranked = sorted(sectors.items(), key=lambda kv: -kv[1])
     shown = dict(ranked[:SECTORS_SHOWN])
     other = sum(v for _, v in ranked[SECTORS_SHOWN:])
     if other:
         shown["Other"] = shown.get("Other", 0) + other
+    shown["Cash"] = cash
+    asset_pct = largest_remainder({k: v for k, v in asset.items() if v > 0})
+    pinned = {k: asset_pct[a] for k, a in SHARED_SLICES.items() if k in shown and a in asset_pct}
+    rest = largest_remainder({k: v for k, v in shown.items() if k not in pinned},
+                             total=100 - sum(pinned.values()))
+    sector_pct = {k: pinned.get(k, rest.get(k)) for k in shown}
 
     top = sorted(H, key=lambda h: -h["value_gbp"])[:10]
     top10 = [{"name": NAME_OVERRIDES.get(h["ticker"]) or port.get(h["ticker"], {}).get("Company Name") or h["name"],
@@ -298,8 +308,8 @@ def load_holdings() -> dict:
 
     markets = sum(1 for k in ("UK Equities", "US Equities", "International", "Crypto (BTC)") if asset[k] > 0)
     gen = datetime.fromisoformat(cp["generated_at"]).date()
-    return dict(count=len(H), asset=largest_remainder({k: v for k, v in asset.items() if v > 0}),
-                asset_raw=asset, sectors=largest_remainder(shown), top10=top10,
+    return dict(count=len(H), asset=asset_pct,
+                asset_raw=asset, sectors=sector_pct, top10=top10,
                 markets=markets, as_of=gen, unknown=unknown)
 
 
@@ -381,7 +391,7 @@ def heat_rows(hist: dict[str, float], annual: dict, ind: str) -> str:
                 v = round(hist[key], 1)
                 cells.append(f'<td class="{heat_class(hist[key])}">{v:+.1f}</td>')
             else:
-                cells.append('<td class="hna">—</td>')
+                cells.append('<td class="hna"></td>')
         lines = [f"{ind}<tr>", f'{ind}  <td class="yr">{y}</td>']
         for i in range(0, 12, 4):
             lines.append(f"{ind}  " + "".join(cells[i:i + 4]))
@@ -416,13 +426,12 @@ def bench_rows(m: dict, variant: str, ind: str) -> str:
 def pie_rows(asset: dict[str, int], ind: str) -> str:
     return "\n" + "\n".join(
         f'{ind}<div class="pie-legend-row"><div class="pie-dot" style="background:{c}"></div>'
-        f'<b>{k}</b> — {asset[k]}%</div>' for k, c in ASSET_COLOURS if asset.get(k))
+        f'<b>{k}</b> {asset[k]}%</div>' for k, c in ASSET_COLOURS if asset.get(k))
 
 
 def sector_rows(sectors: dict[str, int], ind: str) -> str:
-    order = sorted((k for k in sectors if k != "Other"), key=lambda k: -sectors[k])
-    if "Other" in sectors:
-        order.append("Other")
+    order = sorted((k for k in sectors if k not in ("Other", "Cash")), key=lambda k: -sectors[k])
+    order += [k for k in ("Other", "Cash") if k in sectors]
     scale = min(4.0, 84.0 / max(sectors.values()))   # live: 4x, largest bar never past 84%
     return "\n" + "\n".join(
         f'{ind}<div class="alloc-row"><div class="alloc-label">{k}</div><div class="alloc-bar-wrap">'
@@ -559,8 +568,8 @@ def main() -> int:
     first_year = annual0 = m["annual"][first[:4]]["months"]
     ctx = dict(
         FACTSHEET_DATE=long_date(fs_date), FACTSHEET_MONTH=f"{MONTHS_LONG[fs_date.month - 1]} {fs_date.year}",
-        TOTAL_RETURN_INT=f"{round(m['total'] * 100):+d}%", TOTAL_CLS=cls(m["total"]),
-        PERIOD_DASH=f"{MONTHS[start_p.month - 1]} {start_p.year} – {MONTHS[end_p.month - 1]} {end_p.year}",
+        TOTAL_RETURN_INT=pct(m["total"]), TOTAL_CLS=cls(m["total"]),
+        PERIOD_DASH=f"{MONTHS[start_p.month - 1]} {start_p.year} to {MONTHS[end_p.month - 1]} {end_p.year}",
         CAGR=pct(m["cagr"]), CAGR_CLS=cls(m["cagr"]), RISK_SCORE=risk,
         HOLDINGS_COUNT=hold["count"], MARKETS_COUNT=hold["markets"],
         CHART_BASE=short_date(month_end(str(base)).date()),

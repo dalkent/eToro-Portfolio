@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<title>FTSE Valuation Portfolio — Mobile Factsheet | Neil Daley</title>
+<title>FTSE Valuation Portfolio: Mobile Factsheet | Neil Daley</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body { font-family: 'Georgia', serif; background: #f4f4f0; color: #1a1a1a; font-size: 14px; line-height: 1.5; }
@@ -19,7 +19,7 @@
   .header-meta .date { font-size: 10px; color: #a8bcd0; font-family: Arial, sans-serif; }
   .accent-bar { height: 4px; background: linear-gradient(90deg, #c9a84c, #e8d5a3, #c9a84c); }
 
-  /* Key stats — 2x2 grid on mobile */
+  /* Key stats: 2x2 grid on mobile */
   .key-stats { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #e0e0d8; }
   .stat-cell { padding: 10px 12px; text-align: center; border-right: 1px solid #e0e0d8; border-bottom: 1px solid #e0e0d8; }
   .stat-cell:nth-child(2n) { border-right: none; }
@@ -113,6 +113,8 @@
   .footer { background: #1a2e4a; color: #a8bcd0; padding: 10px 16px; font-family: Arial, sans-serif; font-size: 10px; line-height: 1.8; }
   .footer a { color: #c9a84c; text-decoration: none; }
   .footer-links { display: flex; gap: 16px; margin-top: 4px; }
+  a.plain { color: inherit; text-decoration: none; }
+  .cta-box a { color: #1a2e4a; text-decoration: underline; text-decoration-color: #c9a84c; text-underline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -121,11 +123,11 @@
   <!-- HEADER -->
   <div class="header">
     <h1>FTSE Valuation Portfolio</h1>
-    <div class="subtitle">Systematic value investing — UK &amp; international equities. Live portfolio, full skin in the game.</div>
+    <div class="subtitle">Systematic value investing in UK &amp; international equities. Live portfolio, full skin in the game.</div>
     <div class="header-meta">
       <div>
         <div class="mgr">Neil Daley, PhD, CFA</div>
-        <div class="date">eToro Popular Investor | @Dalkent13</div>
+        <div class="date"><a class="plain" href="https://www.etoro.com/people/dalkent13">eToro Popular Investor</a> | <a class="plain" href="https://x.com/Dalkent13">@Dalkent13</a></div>
       </div>
       <div class="date">{{FACTSHEET_DATE}}</div>
     </div>
@@ -167,9 +169,9 @@
       </div>
     </div>
     <div class="cta-box">
-      <b>Copy on eToro:</b> Search <b>Dalkent13</b> and click Copy. All trades replicate automatically.<br>
-      <b>Research:</b> daleyvaluations.substack.com<br>
-      <b>X / Twitter:</b> @Dalkent13
+      <b>Copy on eToro:</b> Search <b><a href="https://www.etoro.com/people/dalkent13">Dalkent13</a></b> and click Copy. All trades replicate automatically.<br>
+      <b>Research:</b> <a href="https://daleyvaluations.substack.com">daleyvaluations.substack.com</a><br>
+      <b>X / Twitter:</b> <a href="https://x.com/Dalkent13">@Dalkent13</a>
     </div>
   </div>
 
@@ -238,15 +240,15 @@
   <div class="section">
     <div class="section-title">Investment Philosophy</div>
     <div class="strategy-text">
-      <p>Managed using a systematic valuation framework with full skin in the game — the same approach applied to professional strategy work. Every position is backed by a three-model blend calibrated to sector characteristics.</p>
+      <p>Managed using a systematic valuation framework with full skin in the game, using the same approach applied to professional strategy work. Every position is backed by a three-model blend calibrated to sector characteristics.</p>
     </div>
     <div class="highlight-box">
-      <b>Valuation:</b> DCF, DDM &amp; EPV across 100+ FTSE stocks. Bought at a discount to intrinsic value, sold at fair value — never on momentum.<br>
+      <b>Valuation:</b> DCF, DDM &amp; EPV across 100+ FTSE stocks. Bought at a discount to intrinsic value, sold at fair value, never on momentum.<br>
       <b>Signals:</b> Strong Buy at Value Ratio ≥1.25 (target 25%+ above price), Buy ≥1.10, Fair Value ≥0.90, Sell ≥0.75, Strong Sell below.<br>
       <b>Positioning:</b> Position size scales with the signal. Profits are taken as prices reach fair value. Assumptions: Risk-free 5.4% UK / 4.9% US | ERP 5.0% | Terminal growth 2.5%.
     </div>
     <div class="highlight-box" style="background:#eef4ee; border-color:#2e7d3f;">
-      <b style="color:#2e7d3f;">Track record:</b> {{SI_PORT}} since {{START_MONTH}} vs {{SI_SPX}} S&amp;P 500 and {{SI_FTSE}} FTSE 100. Model-driven, fully transparent — published weekly on <em>FTSE Valuation Insights</em> (Substack).
+      <b style="color:#2e7d3f;">Track record:</b> {{SI_PORT}} since {{START_MONTH}} vs {{SI_SPX}} S&amp;P 500 and {{SI_FTSE}} FTSE 100. Model-driven and fully transparent, published weekly on <em>FTSE Valuation Insights</em> (Substack).
     </div>
   </div>
 
@@ -307,10 +309,10 @@
     </div>
   </div>
   <div class="footer">
-    <div>FTSE Valuation Portfolio &mdash; Neil Daley, PhD, CFA &mdash; @Dalkent13 (est. 2022)</div>
+    <div>FTSE Valuation Portfolio | Neil Daley, PhD, CFA | <a class="plain" href="https://x.com/Dalkent13">@Dalkent13</a> (est. 2022)</div>
     <div class="footer-links">
       <a href="https://daleyvaluations.substack.com">Substack</a>
-      <a href="https://etoro.com/people/dalkent13">eToro</a>
+      <a href="https://www.etoro.com/people/dalkent13">eToro</a>
       <a href="https://x.com/Dalkent13">X</a>
     </div>
   </div>
