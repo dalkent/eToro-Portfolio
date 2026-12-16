@@ -105,9 +105,13 @@ REM (incl. public_signal_log.csv), runs build_site.py --refresh-prices and
 REM check_signals.py, then uploads the updated signal log. Exit codes:
 REM 1 build, 2 signal check, 3 Drive upload, 4 guard refused.
 :stepb
+if not exist "%SITE_DIR%" goto site_missing
+echo.
+echo [pre] git pull --ff-only (daleyvaluations-site) ...
+git -C "%SITE_DIR%" pull --ff-only
+if errorlevel 1 goto site_pull_fail
 echo.
 echo [B] Site build inside the run guard (lock, copy down, build, check, upload)...
-if not exist "%SITE_DIR%" goto site_missing
 pushd "%ETORO_DIR%"
 "%PYTHON%" scripts\build_site_guarded.py %GUARD_FLAGS%
 set BUILD_RC=%ERRORLEVEL%
@@ -137,6 +141,11 @@ exit /b 1
 
 :site_missing
 echo ERROR: Site directory not found: %SITE_DIR%
+exit /b 1
+
+:site_pull_fail
+echo ERROR: could not update the site folder from GitHub (git pull --ff-only failed).
+echo        The site was NOT rebuilt. Check for uncommitted edits in %SITE_DIR%.
 exit /b 1
 
 :build_fail
