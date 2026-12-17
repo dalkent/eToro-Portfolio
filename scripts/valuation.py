@@ -578,6 +578,29 @@ def dcf_value(fcf: float, wacc: float, g1: float = GROWTH_5Y, g2: float = TERMIN
 REVDCF_G_LOW   = -0.30   # implied-growth search floor
 REVDCF_G_HIGH  =  0.60   # implied-growth search ceiling
 REVDCF_HURDLE  =  0.10   # fallback plausibility benchmark when no consensus/history
+
+# Stale consensus guard (2026-12-17, VTY.L review). The analyst consensus is only a
+# fallback for names the models cannot value. After a profit warning or an equity
+# raise it can lag the price by months (VTY.L: 204p consensus against a 51.5p price,
+# value ratio ~4, labelled Strong Buy). A consensus more than CONSENSUS_MAX_GAP times
+# the price, or less than 1/CONSENSUS_MAX_GAP of it, is treated as stale and dropped,
+# so the ticker shows "No Valuation" instead of a false signal.
+CONSENSUS_MAX_GAP = 2.0
+
+def usable_consensus(target, price, ticker: str):
+    """Return the consensus target, or None when it is too far from the price."""
+    try:
+        t, p = float(target), float(price)
+    except (TypeError, ValueError):
+        return target
+    if not t or not p or np.isnan(t) or np.isnan(p) or t <= 0 or p <= 0:
+        return target
+    ratio = t / p
+    if ratio > CONSENSUS_MAX_GAP or ratio < 1.0 / CONSENSUS_MAX_GAP:
+        log(f"  {ticker}: consensus target {t:.4f} is {ratio:.2f}x the price {p:.4f}; "
+            f"treated as stale and not used")
+        return None
+    return target
 REVDCF_TOL     =  1e-4   # bisection tolerance, as a fraction of price
 
 def reverse_dcf_growth(price: float, fcf: float, wacc: float,
@@ -1023,6 +1046,7 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
 
         # analyst target is in the same currency as currentPrice → convert to GBP
         analyst_target = round(_to_gbp(analyst_target_raw), 4) if analyst_target_raw else None
+        analyst_target = usable_consensus(analyst_target, price_out, yf_t)
 
         # Book value and EPS are in the reporting currency (USD for HSBA, STAN,
         # PRU, BEZ, HSX). Convert USD and EUR to GBP. div_rate is already GBP.
@@ -1165,6 +1189,7 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
         if is_ftse:
             financial_currency = (info.get("financialCurrency") or "GBP").upper()
             price_out = round(_to_gbp(price), 4)   # native currency → GBP
+            analyst_target = usable_consensus(analyst_target, price_out, yf_t)
 
             # Convert DCF and EPV to GBP based on the company's reporting currency.
             # Fixed 2026-10-14: yfinance forwardEps/trailingEps for .L stocks are in
@@ -1292,7 +1317,7 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
             # Non-FTSE: all metrics in USD — only the shares bug fix above was needed.
             # Winsorise outliers (mirroring the FTSE branch) instead of dropping them,
             # so the blend is stable across the 3x boundary.
-            analyst_target = analyst_target_raw
+            analyst_target = usable_consensus(analyst_target_raw, price, yf_t)
             vals = [v for v in [dcf_val, ddm_val, epv_val] if not np.isnan(v) and v > 0]
             if vals:
                 if len(vals) > 1:
