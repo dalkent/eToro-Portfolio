@@ -213,7 +213,7 @@ def to_pence(yf_ticker, close):
         import yfinance as yf
         pair = f"GBP{cur}=X"
         if pair not in _FX_CACHE:
-            h = yf.Ticker(pair).history(period="5d")
+            h = yf.Ticker(pair).history(period="5d").dropna(subset=["Close"])
             _FX_CACHE[pair] = float(h["Close"].iloc[-1]) if not h.empty else None
         fx = _FX_CACHE[pair]
         if fx:
@@ -235,7 +235,7 @@ def fetch_live_prices(stocks, force_refresh=False):
             for ticker in missing:
                 try:
                     _t = yf.Ticker(ticker)
-                    hist = _t.history(period="2d")
+                    hist = _t.history(period="5d").dropna(subset=["Close"])
                     if not hist.empty:
                         prices[ticker] = to_pence(_t, hist["Close"].iloc[-1])
                 except Exception as e:

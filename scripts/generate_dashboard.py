@@ -310,7 +310,7 @@ def fetch_market_data(all_items, holdings, days_ahead=14):
             t_obj = yf.Ticker(yf_t)
 
             # ── Price + daily change + YTD + 1yr ──
-            hist = t_obj.history(period="1y")
+            hist = t_obj.history(period="1y").dropna(subset=["Close"])
             if not hist.empty:
                 price = float(hist["Close"].iloc[-1])
                 yf_currency = (t_obj.info.get("currency") or "").upper()
@@ -435,7 +435,7 @@ def fetch_market_data(all_items, holdings, days_ahead=14):
     for name, symbol in [("FTSE 100", "^FTSE"), ("S&P 500", "^GSPC")]:
         try:
             bt = yf.Ticker(symbol)
-            hist = bt.history(period="1y")
+            hist = bt.history(period="1y").dropna(subset=["Close"])
             if not hist.empty:
                 current = float(hist["Close"].iloc[-1])
                 year_ago = float(hist["Close"].iloc[0])

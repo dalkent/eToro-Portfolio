@@ -362,7 +362,7 @@ def fetch_prices(stocks):
     for s in targets:
         try:
             _t = yf.Ticker(s["ticker"])
-            hist = _t.history(period="2d")
+            hist = _t.history(period="5d").dropna(subset=["Close"])
             if not hist.empty:
                 import build_site as _bs
                 s["live_price_p"] = _bs.to_pence(_t, hist["Close"].iloc[-1])

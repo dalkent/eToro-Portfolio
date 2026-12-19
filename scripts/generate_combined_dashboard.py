@@ -13,6 +13,7 @@ Output:
     combined_dashboard.html        — open in any browser
 """
 
+import math
 import json
 import sys
 from datetime import datetime
@@ -233,9 +234,11 @@ def fetch_etoro_prices(holdings):
     print(f"  Fetching {len(targets)} missing prices from yfinance ...")
     for orig, yf_t in targets.items():
         try:
-            hist = yf.Ticker(yf_t).history(period="2d")
-            if not hist.empty:
-                prices[orig] = float(hist["Close"].iloc[-1])
+            # Weekends/holidays: Yahoo can append a blank (NaN) row, so take
+            # the last real close from a slightly wider window.
+            closes = yf.Ticker(yf_t).history(period="5d")["Close"].dropna()
+            if not closes.empty:
+                prices[orig] = float(closes.iloc[-1])
         except Exception:
             pass
     return prices
@@ -247,6 +250,9 @@ def enrich_etoro(etoro, prices):
     holdings = etoro["holdings"]
     for h in holdings:
         raw = prices.get(h["yahoo"])
+        if raw is not None and not math.isfinite(raw):
+            print(f"  {h['yahoo']}: price is not a number, using invested value")
+            raw = None
         if raw is not None:
             # convert to USD for consistency
             if h["currency"] == "GBp":

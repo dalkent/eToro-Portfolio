@@ -121,7 +121,7 @@ def fetch_prices(holdings):
     for orig_yahoo in {h["yahoo"] for h in holdings if h["yahoo"]}:
         yf_t = YF_OVERRIDES.get(orig_yahoo, orig_yahoo)
         try:
-            hist = yf.Ticker(yf_t).history(period="2d")
+            hist = yf.Ticker(yf_t).history(period="5d").dropna(subset=["Close"])
             if not hist.empty:
                 prices[orig_yahoo] = float(hist["Close"].iloc[-1])
         except Exception:

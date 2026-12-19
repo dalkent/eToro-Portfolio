@@ -397,7 +397,7 @@ def yf_latest(ticker: str) -> dict | None:
         return None
 
     try:
-        hist = yf.Ticker(ticker).history(period="5d")
+        hist = yf.Ticker(ticker).history(period="5d").dropna(subset=["Close"])
         if hist.empty:
             return None
         closes = hist["Close"].dropna()
