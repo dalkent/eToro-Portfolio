@@ -505,6 +505,8 @@ def enrich(holdings, watchlist, assumptions, cash, gbpusd, prices, closed=None):
 
     for h in holdings:
         raw = prices.get(h["yahoo"])
+        if raw is not None and raw != raw:  # NaN guard (2026-12-16)
+            raw = None
         h["live_price"] = raw
         pusd = _price_usd(h, raw)
         h["current_value"] = (h["units"] * pusd) if pusd else h["invested"]
