@@ -85,6 +85,13 @@ if [ ! -d "$SITE_DIR" ]; then
   echo "ERROR: Site directory not found: $SITE_DIR"
   exit 1
 fi
+echo
+echo "[pre] git pull --ff-only (daleyvaluations-site) ..."
+if ! GIT_TERMINAL_PROMPT=0 git -C "$SITE_DIR" pull --ff-only; then
+  echo "ERROR: could not update the site folder from GitHub (git pull --ff-only failed)."
+  echo "       The site was NOT rebuilt. Check for uncommitted edits in $SITE_DIR."
+  exit 1
+fi
 "$PY" scripts/build_site_guarded.py $GUARD_FLAGS
 rc=$?
 case $rc in
