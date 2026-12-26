@@ -224,6 +224,14 @@ def run(path):
     slim = lambda d: {k: v and {a: v[a] for a in keys} for k, v in d.items()}
     out = {"snapshot": Path(path).name, "fetched_at": snap["fetched_at"], "us": us,
            "engine_us": slim(base), "engine_uk": slim(uk)}
+    # Second ratio, shown beside the signal and never used for it (Neil, 26 Dec 2026):
+    # net buybacks added to the dividend model, both markets.
+    import buyback_test as B
+    second = B.ratios(B.adjusted(snap["tickers"], fx, False), fx)
+    for t, r in us.items():
+        r["vr_buybacks"] = second[t][0] if r["signal"] != "Not rated" else None
+    for t, r in out["engine_uk"].items():
+        r["vr_buybacks"] = second[t][0]
     dest = HERE / "results" / Path(path).name
     dest.parent.mkdir(exist_ok=True)
     dest.write_text(json.dumps(out, indent=1, default=float), encoding="utf-8")

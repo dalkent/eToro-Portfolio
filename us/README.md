@@ -23,7 +23,7 @@ Universe, routing and the entry test were fixed on 25 December 2026, before the 
 - 4 of 30 rated US signals change (JPMorgan, Bank of America, Procter & Gamble, McDonald's) and 3 of 12 UK (Unilever, Tesco, Vodafone). The UK stays cheaper in 9 of 12 pairs.
 - UK value ratios rise at least as much as US ones, so buybacks don't explain the gap.
 - Vodafone goes from Strong Sell to Strong Buy, because half its target rests on the dividend model and its recent buybacks look temporary. A three year average can't tell a lasting buyback from a one-off.
-- Not adopted. Any change would have to apply to the UK too.
+- Decided by Neil, 26 December: signals stay as they are, and `vr_buybacks` is reported as a second ratio for display on the US pages.
 
 ## Filings check (26 December 2026)
 

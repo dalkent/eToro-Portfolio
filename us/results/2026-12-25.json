@@ -27,7 +27,8 @@
    "flags": [],
    "vr_sbc": 0.79,
    "fcf_ps": 8.783412833315548,
-   "sbc_pct_fcf": 0.0
+   "sbc_pct_fcf": 0.0,
+   "vr_buybacks": 0.79
   },
   "XOM": {
    "ticker": "XOM",
@@ -54,7 +55,8 @@
    "flags": [],
    "vr_sbc": 0.81,
    "fcf_ps": 7.172772197400013,
-   "sbc_pct_fcf": 0.0
+   "sbc_pct_fcf": 0.0,
+   "vr_buybacks": 0.81
   },
   "JPM": {
    "ticker": "JPM",
@@ -82,7 +84,8 @@
    "flags": [],
    "vr_sbc": null,
    "fcf_ps": null,
-   "sbc_pct_fcf": null
+   "sbc_pct_fcf": null,
+   "vr_buybacks": 0.81
   },
   "BAC": {
    "ticker": "BAC",
@@ -110,7 +113,8 @@
    "flags": [],
    "vr_sbc": null,
    "fcf_ps": null,
-   "sbc_pct_fcf": null
+   "sbc_pct_fcf": null,
+   "vr_buybacks": 0.97
   },
   "PM": {
    "ticker": "PM",
@@ -138,7 +142,8 @@
    "flags": [],
    "vr_sbc": 0.76,
    "fcf_ps": 6.270360913272225,
-   "sbc_pct_fcf": 0.0
+   "sbc_pct_fcf": 0.0,
+   "vr_buybacks": 0.76
   },
   "MRK": {
    "ticker": "MRK",
@@ -167,7 +172,8 @@
    ],
    "vr_sbc": 0.79,
    "fcf_ps": 5.354300681233629,
-   "sbc_pct_fcf": 0.05621354074597843
+   "sbc_pct_fcf": 0.05621354074597843,
+   "vr_buybacks": 0.86
   },
   "JNJ": {
    "ticker": "JNJ",
@@ -195,7 +201,8 @@
    "flags": [],
    "vr_sbc": 0.61,
    "fcf_ps": 7.63646198538387,
-   "sbc_pct_fcf": 0.06694469628286492
+   "sbc_pct_fcf": 0.06694469628286492,
+   "vr_buybacks": 0.65
   },
   "PG": {
    "ticker": "PG",
@@ -223,7 +230,8 @@
    "flags": [],
    "vr_sbc": 0.71,
    "fcf_ps": 6.574529364127546,
-   "sbc_pct_fcf": 0.034168216121623095
+   "sbc_pct_fcf": 0.034168216121623095,
+   "vr_buybacks": 0.78
   },
   "WMT": {
    "ticker": "WMT",
@@ -251,7 +259,8 @@
    "flags": [],
    "vr_sbc": 0.32,
    "fcf_ps": 1.7976115987924077,
-   "sbc_pct_fcf": 0.0
+   "sbc_pct_fcf": 0.0,
+   "vr_buybacks": 0.34
   },
   "KO": {
    "ticker": "KO",
@@ -279,7 +288,8 @@
    "flags": [],
    "vr_sbc": 0.45,
    "fcf_ps": 1.532965221691084,
-   "sbc_pct_fcf": 0.04139708855640921
+   "sbc_pct_fcf": 0.04139708855640921,
+   "vr_buybacks": 0.45
   },
   "LMT": {
    "ticker": "LMT",
@@ -307,7 +317,8 @@
    "flags": [],
    "vr_sbc": 0.77,
    "fcf_ps": 26.585324577607327,
-   "sbc_pct_fcf": 0.04591836734693878
+   "sbc_pct_fcf": 0.04591836734693878,
+   "vr_buybacks": 0.86
   },
   "VZ": {
    "ticker": "VZ",
@@ -335,7 +346,8 @@
    "flags": [],
    "vr_sbc": 1.44,
    "fcf_ps": 4.142741614033211,
-   "sbc_pct_fcf": 0.0
+   "sbc_pct_fcf": 0.0,
+   "vr_buybacks": 1.44
   },
   "CCI": {
    "ticker": "CCI",
@@ -363,7 +375,8 @@
    "flags": [],
    "vr_sbc": 0.75,
    "fcf_ps": 6.678712808303886,
-   "sbc_pct_fcf": 0.03038123167155425
+   "sbc_pct_fcf": 0.03038123167155425,
+   "vr_buybacks": 0.76
   },
   "CVS": {
    "ticker": "CVS",
@@ -391,7 +404,8 @@
    "flags": [],
    "vr_sbc": 1.4,
    "fcf_ps": 6.390125003443993,
-   "sbc_pct_fcf": 0.06780006523157209
+   "sbc_pct_fcf": 0.06780006523157209,
+   "vr_buybacks": 1.51
   },
   "PEP": {
    "ticker": "PEP",
@@ -419,7 +433,8 @@
    "flags": [],
    "vr_sbc": 0.88,
    "fcf_ps": 5.573325736331432,
-   "sbc_pct_fcf": 0.045205178845731844
+   "sbc_pct_fcf": 0.045205178845731844,
+   "vr_buybacks": 0.91
   },
   "PLTR": {
    "ticker": "PLTR",
@@ -448,7 +463,8 @@
    ],
    "vr_sbc": 0.08,
    "fcf_ps": 0.5449118253222401,
-   "sbc_pct_fcf": 0.4700749525691368
+   "sbc_pct_fcf": 0.4700749525691368,
+   "vr_buybacks": 0.09
   },
   "SHOP": {
    "ticker": "SHOP",
@@ -475,7 +491,8 @@
    "flags": [],
    "vr_sbc": 0.1,
    "fcf_ps": 1.1682660583968305,
-   "sbc_pct_fcf": 0.33133732534930144
+   "sbc_pct_fcf": 0.33133732534930144,
+   "vr_buybacks": 0.11
   },
   "ONON": {
    "ticker": "ONON",
@@ -502,7 +519,8 @@
    "flags": [],
    "vr_sbc": 0.87,
    "fcf_ps": 1.0045389421105821,
-   "sbc_pct_fcf": 0.17440387052182926
+   "sbc_pct_fcf": 0.17440387052182926,
+   "vr_buybacks": 0.89
   },
   "TEM": {
    "ticker": "TEM",
@@ -527,7 +545,8 @@
    "vr_sbc": null,
    "fcf_ps": -1.1760091512631694,
    "sbc_pct_fcf": null,
-   "would_be": null
+   "would_be": null,
+   "vr_buybacks": null
   },
   "META": {
    "ticker": "META",
@@ -555,7 +574,8 @@
    "flags": [],
    "vr_sbc": 0.33,
    "fcf_ps": 18.810039914491593,
-   "sbc_pct_fcf": 0.3545535844269284
+   "sbc_pct_fcf": 0.3545535844269284,
+   "vr_buybacks": 0.42
   },
   "KTOS": {
    "ticker": "KTOS",
@@ -582,7 +602,8 @@
    "vr_sbc": null,
    "fcf_ps": -0.23565007704996213,
    "sbc_pct_fcf": null,
-   "would_be": null
+   "would_be": null,
+   "vr_buybacks": null
   },
   "BMNR": {
    "ticker": "BMNR",
@@ -606,7 +627,8 @@
    "flags": [],
    "vr_sbc": null,
    "fcf_ps": null,
-   "sbc_pct_fcf": null
+   "sbc_pct_fcf": null,
+   "vr_buybacks": null
   },
   "U": {
    "ticker": "U",
@@ -633,7 +655,8 @@
    "vr_sbc": null,
    "fcf_ps": 0.6405278903818425,
    "sbc_pct_fcf": 1.911416256475317,
-   "would_be": "Strong Sell"
+   "would_be": "Strong Sell",
+   "vr_buybacks": null
   },
   "TSLA": {
    "ticker": "TSLA",
@@ -662,7 +685,8 @@
    ],
    "vr_sbc": 0.02,
    "fcf_ps": 1.1939343106271079,
-   "sbc_pct_fcf": 0.4687102698121204
+   "sbc_pct_fcf": 0.4687102698121204,
+   "vr_buybacks": 0.03
   },
   "RBLX": {
    "ticker": "RBLX",
@@ -691,7 +715,8 @@
    "vr_sbc": null,
    "fcf_ps": 0.9865183251176886,
    "sbc_pct_fcf": 1.4223278992990722,
-   "would_be": "Strong Sell"
+   "would_be": "Strong Sell",
+   "vr_buybacks": null
   },
   "CRSP": {
    "ticker": "CRSP",
@@ -716,7 +741,8 @@
    "vr_sbc": null,
    "fcf_ps": -2.7077023914565888,
    "sbc_pct_fcf": null,
-   "would_be": null
+   "would_be": null,
+   "vr_buybacks": null
   },
   "AMD": {
    "ticker": "AMD",
@@ -746,7 +772,8 @@
    ],
    "vr_sbc": 0.02,
    "fcf_ps": 2.066584786204923,
-   "sbc_pct_fcf": 0.43163434363122494
+   "sbc_pct_fcf": 0.43163434363122494,
+   "vr_buybacks": 0.03
   },
   "HOOD": {
    "ticker": "HOOD",
@@ -773,7 +800,8 @@
    "flags": [],
    "vr_sbc": null,
    "fcf_ps": null,
-   "sbc_pct_fcf": null
+   "sbc_pct_fcf": null,
+   "vr_buybacks": 0.17
   },
   "RKLB": {
    "ticker": "RKLB",
@@ -798,7 +826,8 @@
    "vr_sbc": null,
    "fcf_ps": -0.2929110745613082,
    "sbc_pct_fcf": null,
-   "would_be": null
+   "would_be": null,
+   "vr_buybacks": null
   },
   "ACHR": {
    "ticker": "ACHR",
@@ -823,7 +852,8 @@
    "vr_sbc": null,
    "fcf_ps": -0.4537863174188847,
    "sbc_pct_fcf": null,
-   "would_be": null
+   "would_be": null,
+   "vr_buybacks": null
   },
   "AAPL": {
    "ticker": "AAPL",
@@ -851,7 +881,8 @@
    "flags": [],
    "vr_sbc": 0.29,
    "fcf_ps": 7.882046435513492,
-   "sbc_pct_fcf": 0.11157349474725724
+   "sbc_pct_fcf": 0.11157349474725724,
+   "vr_buybacks": 0.36
   },
   "MSFT": {
    "ticker": "MSFT",
@@ -879,7 +910,8 @@
    "flags": [],
    "vr_sbc": 0.38,
    "fcf_ps": 9.54589408751416,
-   "sbc_pct_fcf": 0.16510633895866347
+   "sbc_pct_fcf": 0.16510633895866347,
+   "vr_buybacks": 0.42
   },
   "GOOGL": {
    "ticker": "GOOGL",
@@ -907,7 +939,8 @@
    "flags": [],
    "vr_sbc": 0.34,
    "fcf_ps": 5.843636462230899,
-   "sbc_pct_fcf": 0.32570699454819624
+   "sbc_pct_fcf": 0.32570699454819624,
+   "vr_buybacks": 0.42
   },
   "AMZN": {
    "ticker": "AMZN",
@@ -936,7 +969,8 @@
    ],
    "vr_sbc": 0.45,
    "fcf_ps": 2.243875242016472,
-   "sbc_pct_fcf": 0.8998626184915511
+   "sbc_pct_fcf": 0.8998626184915511,
+   "vr_buybacks": 0.47
   },
   "NVDA": {
    "ticker": "NVDA",
@@ -966,7 +1000,8 @@
    ],
    "vr_sbc": 0.61,
    "fcf_ps": 2.5631944444444446,
-   "sbc_pct_fcf": 0.079501490111081
+   "sbc_pct_fcf": 0.079501490111081,
+   "vr_buybacks": 0.62
   },
   "BRK-B": {
    "ticker": "BRK-B",
@@ -994,7 +1029,8 @@
    ],
    "vr_sbc": null,
    "fcf_ps": null,
-   "sbc_pct_fcf": null
+   "sbc_pct_fcf": null,
+   "vr_buybacks": 0.51
   },
   "V": {
    "ticker": "V",
@@ -1022,7 +1058,8 @@
    "flags": [],
    "vr_sbc": 0.41,
    "fcf_ps": 11.143955195506338,
-   "sbc_pct_fcf": 0.04291879923628603
+   "sbc_pct_fcf": 0.04291879923628603,
+   "vr_buybacks": 0.49
   },
   "MCD": {
    "ticker": "MCD",
@@ -1050,7 +1087,8 @@
    "flags": [],
    "vr_sbc": 0.7,
    "fcf_ps": 9.971406617237205,
-   "sbc_pct_fcf": 0.024250461800786244
+   "sbc_pct_fcf": 0.024250461800786244,
+   "vr_buybacks": 0.75
   }
  },
  "engine_us": {
@@ -1483,7 +1521,8 @@
    "Implied_Growth": -0.0163,
    "Int_Val_DCF": 7.4271,
    "Int Val Div": null,
-   "Int Val PE": 8.6022
+   "Int Val PE": 8.6022,
+   "vr_buybacks": 1.39
   },
   "SHEL.L": {
    "Current Price": 38.36,
@@ -1494,7 +1533,8 @@
    "Implied_Growth": 0.0175,
    "Int_Val_DCF": 43.927,
    "Int Val Div": null,
-   "Int Val PE": 51.9032
+   "Int Val PE": 51.9032,
+   "vr_buybacks": 1.21
   },
   "BARC.L": {
    "Current Price": 4.0975,
@@ -1505,7 +1545,8 @@
    "Implied_Growth": null,
    "Int_Val_DCF": 6.9055,
    "Int Val Div": 1.6803,
-   "Int Val PE": 6.358
+   "Int Val PE": 6.358,
+   "vr_buybacks": 1.46
   },
   "NWG.L": {
    "Current Price": 5.98,
@@ -1516,7 +1557,8 @@
    "Implied_Growth": null,
    "Int_Val_DCF": 9.6038,
    "Int Val Div": 5.0959,
-   "Int Val PE": 8.3614
+   "Int Val PE": 8.3614,
+   "vr_buybacks": 1.47
   },
   "BATS.L": {
    "Current Price": 45.2,
@@ -1527,7 +1569,8 @@
    "Implied_Growth": -0.0346,
    "Int_Val_DCF": 65.9684,
    "Int Val Div": 46.5046,
-   "Int Val PE": 58.0307
+   "Int Val PE": 58.0307,
+   "vr_buybacks": 1.35
   },
   "GSK.L": {
    "Current Price": 19.29,
@@ -1538,7 +1581,8 @@
    "Implied_Growth": 0.0574,
    "Int_Val_DCF": 18.6854,
    "Int Val Div": 12.9074,
-   "Int Val PE": 28.1156
+   "Int Val PE": 28.1156,
+   "vr_buybacks": 1.08
   },
   "AZN.L": {
    "Current Price": 139.16,
@@ -1549,7 +1593,8 @@
    "Implied_Growth": 0.1968,
    "Int_Val_DCF": 76.0171,
    "Int Val Div": 45.3657,
-   "Int Val PE": 99.1751
+   "Int Val PE": 99.1751,
+   "vr_buybacks": 0.55
   },
   "ULVR.L": {
    "Current Price": 51.11,
@@ -1560,7 +1605,8 @@
    "Implied_Growth": 0.0332,
    "Int_Val_DCF": 55.0039,
    "Int Val Div": 29.6111,
-   "Int Val PE": 36.7592
+   "Int Val PE": 36.7592,
+   "vr_buybacks": 0.91
   },
   "TSCO.L": {
    "Current Price": 5.37,
@@ -1571,7 +1617,8 @@
    "Implied_Growth": 0.0925,
    "Int_Val_DCF": 4.4816,
    "Int Val Div": 2.7212,
-   "Int Val PE": 5.1756
+   "Int Val PE": 5.1756,
+   "vr_buybacks": 0.93
   },
   "CCH.L": {
    "Current Price": 46.0,
@@ -1582,7 +1629,8 @@
    "Implied_Growth": 0.1465,
    "Int_Val_DCF": 30.7046,
    "Int Val Div": 19.6317,
-   "Int Val PE": 34.0243
+   "Int Val PE": 34.0243,
+   "vr_buybacks": 0.65
   },
   "BA.L": {
    "Current Price": 21.63,
@@ -1593,7 +1641,8 @@
    "Implied_Growth": 0.143,
    "Int_Val_DCF": 14.6423,
    "Int Val Div": 7.213,
-   "Int Val PE": 14.3078
+   "Int Val PE": 14.3078,
+   "vr_buybacks": 0.63
   },
   "VOD.L": {
    "Current Price": 1.2705,
@@ -1604,7 +1653,8 @@
    "Implied_Growth": -0.1287,
    "Int_Val_DCF": 2.9021,
    "Int Val Div": 0.7593,
-   "Int Val PE": null
+   "Int Val PE": null,
+   "vr_buybacks": 1.3
   }
  }
 }
