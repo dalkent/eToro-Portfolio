@@ -420,6 +420,27 @@ def fetch_eur_gbp() -> float:
     log(f"EUR/GBP = {EUR_GBP} (fallback)")
     return EUR_GBP
 
+# ── Currency of the financial statements ──────────────────────────────────────
+def statement_rate(src: str, dst: str, gbp_usd: float, eur_gbp: float) -> float:
+    """Rate that turns one unit of a company's reporting currency into dst.
+    NaN when no rate can be found: the DCF is then dropped, never read 1:1
+    (2026-12-30: ONON's Swiss franc cash flow had been read as dollars)."""
+    src = "GBP" if src in ("GBp", "GBX", "GBx") else (src or dst).upper()
+    if src == dst:
+        return 1.0
+    if dst == "GBP" and src == "USD":
+        return 1 / gbp_usd
+    if dst == "GBP" and src == "EUR":
+        return eur_gbp
+    try:
+        rate = float(yf.Ticker(f"{src}{dst}=X").fast_info.last_price)
+        if rate > 0:
+            return rate
+    except Exception as e:
+        log(f"  {src}/{dst} rate failed: {e}")
+    log(f"  WARNING: no {src}/{dst} rate, cash flow not used")
+    return np.nan
+
 # ── Load tickers from Tickers sheet ──────────────────────────────────────────
 def load_tickers(wb) -> list[dict]:
     """
@@ -521,7 +542,9 @@ def get_fcf_per_share(stock: yf.Ticker, sector: str, shares: float, eps: float,
         # it is already deducted, so the Cff row is absent and nothing changes.
         # Net interest: interest received classified in investing (Cfi) is
         # likewise missing from OCF, so add it back. Net-cash companies (CNA)
-        # are not penalised for gross interest paid.
+        # are not penalised for gross interest paid. Added back wherever interest
+        # paid is booked (2026-12-30: CPG and MTLN pay theirs in operating cash
+        # flow, so what they received was being left out).
         int_label  = next((l for l in cf.index if "interest paid" in l.lower()
                            and "cff" in l.lower()), None)
         rec_label  = next((l for l in cf.index if "interest received" in l.lower()
@@ -529,7 +552,7 @@ def get_fcf_per_share(stock: yf.Ticker, sector: str, shares: float, eps: float,
         int_vals   = (np.abs(cf.loc[int_label].reindex(ocf_s.index).fillna(0).values)
                       if int_label else np.zeros(len(ocf_vals)))
         rec_vals   = (np.abs(cf.loc[rec_label].reindex(ocf_s.index).fillna(0).values)
-                      if (rec_label and int_label) else np.zeros(len(ocf_vals)))
+                      if rec_label else np.zeros(len(ocf_vals)))
         fcf_vals = ocf_vals - np.abs(capex_vals) - int_vals + rec_vals
         if any(fcf_vals < 0) or shares <= 0:
             raise ValueError("Negative FCF")
@@ -737,6 +760,13 @@ def get_eps_3yr_avg(stock: yf.Ticker, fallback_eps) -> float:
         return float(fallback_eps) if fallback_eps and not np.isnan(float(fallback_eps or np.nan)) else np.nan
 
 
+def label_components(method: str, **parts) -> str:
+    """Add the sole surviving component to an equal-weight label, e.g.
+    'primary(dcf:100%)', so signals.is_single_source() sees it (2026-12-30)."""
+    alive = [k for k, v in parts.items() if v is not None and not np.isnan(v) and v > 0]
+    return f"{method}({alive[0]}:100%)" if len(alive) == 1 else method
+
+
 # ── Apply Blend Override (replaces site-repo blend_overrides.json) ────────────
 def apply_blend_override(target: float, override: str,
                           dcf_v, ddm_v, epv_v,
@@ -940,9 +970,8 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
     fwd_pe      = info.get("forwardPE")
     # sharesOutstanding covers the London line only. Rio Tinto is dual listed, so
     # its whole-group cash flow was divided by 1,255m shares instead of 1,627m
-    # (2026-12-30). UK lines only for now: US share classes are a separate item.
-    shares      = ((info.get("impliedSharesOutstanding") if is_ftse else None)
-                   or info.get("sharesOutstanding") or 0)
+    # (2026-12-30). US lines too: ONON, RBLX and SHOP have a second share class.
+    shares      = info.get("impliedSharesOutstanding") or info.get("sharesOutstanding") or 0
     sector      = info.get("sector") or sector
     industry    = info.get("industry") or ""
     company     = info.get("longName") or info.get("shortName") or row["company"]
@@ -1086,11 +1115,7 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
         def _fin_to_gbp(v):
             if v is None or (isinstance(v, float) and np.isnan(v)):
                 return np.nan
-            if financial_currency == "USD":
-                return v / gbp_usd
-            if financial_currency == "EUR":
-                return v * eur_gbp
-            return v
+            return v * statement_rate(financial_currency, "GBP", gbp_usd, eur_gbp)
         bv_gbp = _info_to_gbp(book_value) if book_value else None
         e3_gbp = _fin_to_gbp(eps3)
 
@@ -1099,9 +1124,9 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
         fcf_method = fin_subsector
 
         if fin_subsector in FIN_BLEND_WEIGHTS:
-            ke_used = ke + BANK_EM_PREMIUM.get(yf_t, 0.0)
+            ke += BANK_EM_PREMIUM.get(yf_t, 0.0)   # in ke itself, so the stored rate is the one used
             comps, target, fcf_method, fwd_target, fwd_method = val_financial_blend(
-                fin_subsector, ke_used, bv_gbp, div_rate or 0,
+                fin_subsector, ke, bv_gbp, div_rate or 0,
                 _info_to_gbp(trail_eps), _info_to_gbp(fwd_eps))
             def _c(v):
                 return round(float(v), 4) if v is not None and not np.isnan(v) and v > 0 else None
@@ -1173,6 +1198,10 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
         fcf, fcf_method, fcf_yrs, fcf_outlier = get_fcf_per_share(stock, sector, shares, trail_eps or 0,
                                                     lease_adjust=is_ftse)
         fcf_src = fcf_method   # 'primary' | 'fallback' | 'skip' (2026-11-16: recorded in the label)
+        if not is_ftse and fcf_src == "primary":   # statement currency -> quote currency
+            fcf *= statement_rate(info.get("financialCurrency"), currency.upper(), gbp_usd, eur_gbp)
+            if np.isnan(fcf):
+                fcf_method = "skip"
         dcf_val = np.nan
         if not np.isnan(fcf) and fcf > 0:
             dcf_val = dcf_value(fcf, wacc)
@@ -1232,11 +1261,7 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
             def _rep_to_gbp(v):
                 if v is None or (isinstance(v, float) and np.isnan(v)):
                     return np.nan
-                if financial_currency == "USD":
-                    return v / gbp_usd
-                if financial_currency == "EUR":
-                    return v * eur_gbp
-                return v
+                return v * statement_rate(financial_currency, "GBP", gbp_usd, eur_gbp)
 
             _dcf_to_gbp = _info_to_gbp if fcf_src == "fallback" else _rep_to_gbp
 
@@ -1312,6 +1337,7 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
                         upper, lower = med * 3, med / 3
                         vals = [min(max(v, lower), upper) for v in vals]
                     target = float(np.mean(vals))
+                    fcf_method = label_components(fcf_method, dcf=dcf_val_gbp, ddm=ddm_val, epv=epv_val)
                 elif analyst_target:
                     target = analyst_target
                     fcf_method = "Analyst Consensus"
@@ -1358,6 +1384,7 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
                     upper, lower = med * 3, med / 3
                     vals = [min(max(v, lower), upper) for v in vals]
                 target = float(np.mean(vals))
+                fcf_method = label_components(fcf_method, dcf=dcf_val, ddm=ddm_val, epv=epv_val)
             elif analyst_target:
                 target = analyst_target
                 fcf_method = "Analyst Consensus"
@@ -1533,7 +1560,9 @@ def update_assumptions(wb, results: list[dict]):
 
     for r in results:
         etoro_t = r["etoro_ticker"]
-        row_num = ticker_row.get(etoro_t)
+        # Yahoo ticker as a fallback: SN.L's eToro ticker was entered as "F", so
+        # its row was skipped without a word from March to December 2026.
+        row_num = ticker_row.get(etoro_t) or ticker_row.get(r["Ticker"])
         if not row_num:
             skipped.append(etoro_t)
             continue
@@ -1554,13 +1583,13 @@ def update_assumptions(wb, results: list[dict]):
             c.font = NORMAL_FONT
 
         # col D = Beta
-        beta_val = r.get("Beta")
-        if beta_val is not None:
-            c = ws.cell(row=row_num, column=4, value=beta_val)
-            c.font = NORMAL_FONT
-            c.number_format = "0.000"
+        c = ws.cell(row=row_num, column=4)
+        c.value = r.get("Beta")   # None clears it (2026-12-30: BBOX kept an old beta)
+        c.font = NORMAL_FONT
+        c.number_format = "0.000"
 
-        wacc_str = r.get("WACC","")
+        # Financials are discounted at Ke, which carries the HSBA/STAN premium
+        wacc_str = r.get("Ke" if r.get("Fin_Subsector") else "WACC", "")
         try:
             wacc_val = float(wacc_str.replace("%","")) / 100
             _set_blue(ws, row_num, 5, wacc_val, "0.00%")  # E
@@ -1579,9 +1608,11 @@ def update_assumptions(wb, results: list[dict]):
             ws.cell(row=row_num, column=col).value = r.get(key)
 
         # col L = Python/Analyst target
+        # None clears it (2026-12-30: VTY, FXPO and ACHR showed "No Valuation"
+        # beside a target left over from an earlier run).
         tgt = r.get("Target Price")
-        if tgt is not None:
-            _set_blue(ws, row_num, 12, tgt, fmt)
+        _set_blue(ws, row_num, 12, tgt, fmt)
+        ws.cell(row=row_num, column=12).value = tgt
 
         # col M = FCF method
         c = ws.cell(row=row_num, column=13, value=r.get("FCF_Flag",""))
@@ -1631,7 +1662,9 @@ def update_assumptions(wb, results: list[dict]):
 
         updated += 1
 
-    log(f"Assumptions: updated {updated} rows  |  skipped (not in sheet): {skipped[:10]}")
+    log(f"Assumptions: updated {updated} rows")
+    if skipped:
+        log(f"WARNING: valued but no Assumptions row, so not saved: {', '.join(skipped)}")
 
 
 # ── Save CSVs ─────────────────────────────────────────────────────────────────
