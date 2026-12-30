@@ -79,6 +79,7 @@ def test_dual_listed_uk_line_uses_group_shares(value):
     assert value(ocf=200.0, impliedSharesOutstanding=125)["Int_Val_DCF"] == pytest.approx(one / 1.25, abs=1e-3)
 
 
-def test_us_share_count_is_unchanged(value):
+def test_us_line_counts_every_share_class(value):
     kw = dict(ticker="X", currency="USD", ocf=200.0)
-    assert value(**kw)["Int_Val_DCF"] == value(impliedSharesOutstanding=125, **kw)["Int_Val_DCF"]
+    one, all_ = value(**kw)["Int_Val_DCF"], value(impliedSharesOutstanding=125, **kw)["Int_Val_DCF"]
+    assert all_ == pytest.approx(one / 1.25, abs=1e-3)
