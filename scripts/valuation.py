@@ -44,6 +44,7 @@ from openpyxl.styles import Font, Alignment, PatternFill
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import signals as _signals   # single source of the signal rule (2026-10-27)
+import dividends as _dividends   # single source of the DDM dividend (2026-12-30)
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -977,6 +978,11 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
     # (LAND.L showed 14.35% vs ~6.5% actual). When yield x price and the
     # trailing dividend disagree by more than 25%, take the lower of the two.
     div_source = "dividendRate"
+    # dividendRate is in pounds for lines quoted in pence, but in the quote
+    # currency for the USD and EUR lines (CPG, IHG, MTLN). Fixed 2026-12-30:
+    # those were read as pounds, overstating the DDM by 18% to 27%.
+    if div_rate and is_ftse and currency not in ("GBp", "GBX", "GBx", "GBP"):
+        div_rate = _to_gbp(div_rate)
     if not div_rate:
         _from_yield = None
         _dy = info.get("dividendYield")
@@ -1005,8 +1011,19 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
             div_source = "trailingAnnualDividendRate"
         else:
             div_source = "none"
-    if div_source != "dividendRate":
-        log(f"  {yf_t}: dividend from {div_source} = {div_rate:.4f}")
+    # Check the headline rate against dividends actually paid (2026-12-30).
+    # Payments are in the quote currency. Rules live in dividends.py.
+    try:
+        _dv = stock.dividends
+        _paid = [(d.date(), _to_gbp(float(a)) if is_ftse else float(a)) for d, a in _dv.items()]
+    except Exception as e:
+        log(f"  {yf_t}: dividend history failed - {e}")
+        _paid = None
+    div_rate, _how, div_note = _dividends.resolve(yf_t, div_rate, _paid)
+    if div_source != "dividendRate" or _how != "payments":
+        log(f"  {yf_t}: dividend {div_rate:.4f} from {_how} (headline: {div_source})")
+    if div_note:
+        log(f"  {yf_t}: CHECK DIVIDEND - {div_note}")
 
     book_value  = info.get("bookValue")          # used by financial models
     roe         = info.get("returnOnEquity")      # used by financial models
@@ -1398,6 +1415,8 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
                    or str(fcf_method).startswith("primary") else None),   # "primary" = winsorised mean, DCF included
         # Forward blend label, only when a separate forward target exists (2026-11-23)
         forward_method=(fwd_method if fwd_tgt_out is not None and fwd_tgt_out != tgt_out else None))
+    if div_note:   # 2026-12-30: dividend needs a check by hand (dividends.py)
+        _reasons.append(f"check dividend ({div_note})")
     investigate_flag = "; ".join(_reasons) if _reasons else None
 
     # Sanity check: if target < price, signal must never be Buy or Strong Buy
@@ -1413,7 +1432,8 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
     if _signals.is_under_offer(yf_t):
         signal = _signals.UNDER_OFFER
 
-    yield_ = round(div_rate / price * 100, 2) if div_rate and price else 0
+    # Both in output currency (2026-12-30: was pounds over pence for .L stocks)
+    yield_ = round(div_rate / price_out * 100, 2) if div_rate and price_out else 0
     subsector_label = fin_subsector or ""
 
     log(f"  {yf_t:<12} [{subsector_label or 'Standard':<20}] price={price_out}  target={tgt_out}  ratio={value_ratio}  → {signal}")
