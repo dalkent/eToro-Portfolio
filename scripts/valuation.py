@@ -938,7 +938,11 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
     trail_eps   = info.get("trailingEps")
     div_rate    = info.get("dividendRate") or 0
     fwd_pe      = info.get("forwardPE")
-    shares      = info.get("sharesOutstanding") or 0
+    # sharesOutstanding covers the London line only. Rio Tinto is dual listed, so
+    # its whole-group cash flow was divided by 1,255m shares instead of 1,627m
+    # (2026-12-30). UK lines only for now: US share classes are a separate item.
+    shares      = ((info.get("impliedSharesOutstanding") if is_ftse else None)
+                   or info.get("sharesOutstanding") or 0)
     sector      = info.get("sector") or sector
     industry    = info.get("industry") or ""
     company     = info.get("longName") or info.get("shortName") or row["company"]
@@ -964,6 +968,18 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
         else:
             log(f"  WARNING: unknown currency '{src_currency}' for {yf_t}, treating as GBp")
             return value / 100              # fallback: assume pence
+
+    # Yahoo gives forwardEps, trailingEps and bookValue in the QUOTE currency
+    # (pounds for lines quoted in pence), whatever the company reports in. Only
+    # the financial statements are in the reporting currency. From 14 Oct to
+    # 30 Dec 2026 these fields were converted from the reporting currency too,
+    # so USD reporters' earnings and book value came out 21% low and EUR
+    # reporters' 17% low. Proof: EDV.L showed 2.68 for twelve months when it had
+    # earned $3.38 in nine; HSBA.L bookValue 7.57 x 1.27 = its $9.64 TNAV.
+    def _info_to_gbp(v):
+        if v is None or (isinstance(v, float) and np.isnan(v)):
+            return np.nan
+        return v if currency in ("GBp", "GBX", "GBx", "GBP") else _to_gbp(v)
 
     # ── Dividend fallback (2026-10-14) ────────────────────────────────────────
     # Yahoo stopped populating `dividendRate` on 2026-10-14, which silently
@@ -1065,8 +1081,8 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
         analyst_target = round(_to_gbp(analyst_target_raw), 4) if analyst_target_raw else None
         analyst_target = usable_consensus(analyst_target, price_out, yf_t)
 
-        # Book value and EPS are in the reporting currency (USD for HSBA, STAN,
-        # PRU, BEZ, HSX). Convert USD and EUR to GBP. div_rate is already GBP.
+        # Statement figures (3yr EPS) are in the reporting currency. Yahoo's EPS
+        # and book value are not: they go through _info_to_gbp. div_rate is GBP.
         def _fin_to_gbp(v):
             if v is None or (isinstance(v, float) and np.isnan(v)):
                 return np.nan
@@ -1075,7 +1091,7 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
             if financial_currency == "EUR":
                 return v * eur_gbp
             return v
-        bv_gbp = _fin_to_gbp(book_value) if book_value else None
+        bv_gbp = _info_to_gbp(book_value) if book_value else None
         e3_gbp = _fin_to_gbp(eps3)
 
         # ── Route to sub-sector model ──────────────────────────────────────
@@ -1086,7 +1102,7 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
             ke_used = ke + BANK_EM_PREMIUM.get(yf_t, 0.0)
             comps, target, fcf_method, fwd_target, fwd_method = val_financial_blend(
                 fin_subsector, ke_used, bv_gbp, div_rate or 0,
-                _fin_to_gbp(trail_eps), _fin_to_gbp(fwd_eps))
+                _info_to_gbp(trail_eps), _info_to_gbp(fwd_eps))
             def _c(v):
                 return round(float(v), 4) if v is not None and not np.isnan(v) and v > 0 else None
             dcf_out = _c(comps["book"])   # col I: book excess-return value (banks)
@@ -1125,7 +1141,7 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
 
         else:  # Financial Services catch-all
             ddm_val, epv_val, rim_val, target, fcf_method = val_other_financial(
-                ke, div_rate or 0, trail_eps or np.nan, bv_gbp or np.nan, roe or np.nan
+                ke, div_rate or 0, _info_to_gbp(trail_eps), bv_gbp or np.nan, roe or np.nan
             )
             ddm_out = round(float(ddm_val), 4) if ddm_val and not np.isnan(ddm_val) and ddm_val > 0 else None
             epv_out = round(float(epv_val), 4) if epv_val and not np.isnan(epv_val) and epv_val > 0 else None
@@ -1195,6 +1211,7 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
         #   targetMeanPrice       → GBp (pence)     ← divide by 100 → GBP
         #   dividendRate          → GBP (pounds)    ← already GBP, no division
         #   forwardEps/trailingEps→ GBP (pounds)    ← already GBP, no division
+        #       (USD and EUR lines: the quote currency, converted by _info_to_gbp)
         #   cashflow statement    → company financial currency (GBP or USD)
         #       primary FCF from USD companies → divide by gbp_usd → GBP
         #       fallback FCF (trail_eps-based) → already GBP
@@ -1208,13 +1225,10 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
             price_out = round(_to_gbp(price), 4)   # native currency → GBP
             analyst_target = usable_consensus(analyst_target, price_out, yf_t)
 
-            # Convert DCF and EPV to GBP based on the company's reporting currency.
-            # Fixed 2026-10-14: yfinance forwardEps/trailingEps for .L stocks are in
-            # the REPORTING currency, not GBP (GLEN trailing EPS 0.34 = $0.34;
-            # ANTO's 23x forward P/E only reconciles as GBp price / USD EPS). The
-            # old code converted primary-FCF DCFs only, so the EPS-based fallback
-            # DCF and the EPV were overstated ~34% for USD reporters and ~18% for
-            # EUR reporters. Masked until today because EPV equalled the price.
+            # A DCF from the cash flow statement is in the reporting currency.
+            # EPV, and a DCF from the EPS fallback, are built on Yahoo's EPS, which
+            # is in the quote currency (see _info_to_gbp). Fixed 2026-12-30: all of
+            # them were converted from the reporting currency.
             def _rep_to_gbp(v):
                 if v is None or (isinstance(v, float) and np.isnan(v)):
                     return np.nan
@@ -1224,12 +1238,14 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
                     return v * eur_gbp
                 return v
 
+            _dcf_to_gbp = _info_to_gbp if fcf_src == "fallback" else _rep_to_gbp
+
             if not np.isnan(dcf_val) and dcf_val > 0:
-                dcf_val_gbp = _rep_to_gbp(dcf_val)   # primary and fallback alike
+                dcf_val_gbp = _dcf_to_gbp(dcf_val)
             else:
                 dcf_val_gbp = np.nan
-            epv_val = _rep_to_gbp(epv_val)
-            epv_fwd = _rep_to_gbp(epv_fwd_raw)
+            epv_val = _info_to_gbp(epv_val)
+            epv_fwd = _info_to_gbp(epv_fwd_raw)
 
             # For sectors where fallback FCF is unreliable (e.g. Basic Materials),
             # suppress the DCF entirely unless primary cashflow data was used.
@@ -1324,7 +1340,7 @@ def value_ticker(row: dict, gbp_usd: float, eur_gbp: float = EUR_GBP) -> dict | 
 
             dcf_out = clean_gbp(dcf_val_gbp)
             if dcf_out and fcf and not np.isnan(fcf) and fcf > 0:
-                _fcf_rev = _rep_to_gbp(fcf)
+                _fcf_rev = _dcf_to_gbp(fcf)
             ddm_out = clean_gbp(ddm_val)
             epv_out = clean_gbp(epv_val)
             tgt_out = clean_gbp(target) if target and not np.isnan(target) else None
