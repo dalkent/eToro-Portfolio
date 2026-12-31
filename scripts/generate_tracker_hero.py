@@ -5,7 +5,7 @@ Matches the visual language of the live published tracker articles:
   https://daleyvaluations.substack.com/p/ftse-valuation-tracker-week-of-28
 
 Layout:
-  - Top rule with NEIL DALEY · PHD · CFA  /  WEEK OF · DD MONTH YYYY
+  - Top rule with NEIL DALEY · PHD  /  WEEK OF · DD MONTH YYYY
   - Big serif headline "FTSE Valuation Tracker" (italic "Valuation")
   - Italic subtitle "Institutional-grade valuations · NN FTSE companies · weekly"
   - 5 signal-count cards in a row (thin borders, coloured numbers)
@@ -145,7 +145,7 @@ def render_hero(records, held, output_path, hero_date: date):
     # Top rule line
     ax.add_line(plt.Line2D([0.05, 0.95], [0.945, 0.945],
                             color=INK_DARK, linewidth=0.8, transform=ax.transAxes))
-    ax.text(0.05, 0.962, "NEIL DALEY  ·  PHD  ·  CFA",
+    ax.text(0.05, 0.962, "NEIL DALEY  ·  PHD",
             fontsize=9, color=INK_MUTED, ha="left", va="bottom",
             family="sans-serif", weight="normal", transform=ax.transAxes)
     ax.text(0.95, 0.962, f"WEEK OF  ·  {week_label}",

@@ -1,0 +1,15 @@
+{
+  "_note": "Ordinary dividends over the last dividend year, checked against company announcements where Yahoo's headline rate and payment history disagree. GBP per share, specials left out. An entry is ignored once Yahoo shows an ex-date later than last_ex_date, or 200 days after 'checked'. Rules: scripts/dividends.py.",
+  "checks": [
+    {"ticker": "HSBA.L", "dividend": 0.5586, "last_ex_date": "2026-11-05", "checked": "2026-12-30", "basis": "33.30p + 7.45p + 7.41p + 7.69p ($0.45 + 3 x $0.10)", "source": "https://www.hsbc.com/investors/results-and-announcements"},
+    {"ticker": "LAND.L", "dividend": 0.416, "last_ex_date": "2026-11-26", "checked": "2026-12-30", "basis": "22.2p final + 19.4p interim", "source": "https://www.dividendmax.com/dividend-investor-news/9266/land-securities-group-announce-an-interim-dividend-of-194-pence"},
+    {"ticker": "DGE.L", "dividend": 0.3847, "last_ex_date": "2026-10-15", "checked": "2026-12-30", "basis": "15.72p + 22.75p (50 cents, cut from 103.48 cents)", "source": "https://www.sec.gov/Archives/edgar/data/0000835403/000165495426007321/a6068p.htm"},
+    {"ticker": "GAW.L", "dividend": 5.65, "last_ex_date": "2026-12-17", "checked": "2026-12-30", "basis": "50p + 110p + 90p + 140p + 70p + 105p; Yahoo misses three of the six", "source": "https://dividendregistry.com/dividends/GAW/"},
+    {"ticker": "SCT.L", "dividend": 0.315, "last_ex_date": "2026-11-12", "checked": "2026-12-30", "basis": "9.9p interim + 21.6p final", "source": "https://www.investegate.co.uk/announcement/rns/softcat--sct/preliminary-results-/9821343"},
+    {"ticker": "PFD.L", "dividend": 0.0448, "last_ex_date": "2026-11-19", "checked": "2026-12-30", "basis": "3.36p final + 1.12p interim (first interim in 19 years)", "source": "https://www.ajbell.co.uk/news/articles/premier-foods-sets-first-interim-dividend-19-years-amid-strong-cash"},
+    {"ticker": "ADM.L", "dividend": 1.433, "last_ex_date": "2026-09-03", "checked": "2026-12-30", "basis": "72.8p + 70.5p normal; 17.2p special left out", "source": "https://admiralgroup.co.uk/news-releases/news-release-details/admiral-group-reports-record-profits-2025-strong-contributions"},
+    {"ticker": "DNLM.L", "dividend": 0.455, "last_ex_date": "2026-10-22", "checked": "2026-12-30", "basis": "45.5p ordinary; 25p special left out", "source": "https://www.investegate.co.uk/announcement/rns/dunelm-group--dnlm/preliminary-results-/9759867"},
+    {"ticker": "JUP.L", "dividend": 0.06, "last_ex_date": "2026-08-06", "checked": "2026-12-30", "basis": "2.3p + 3.7p ordinary; 5.7p special left out", "source": "https://www.investegate.co.uk/announcement/rns/jupiter-fund-management--jup/annual-financial-report/9447656"},
+    {"ticker": "PLUS.L", "dividend": 0.743, "last_ex_date": "2026-08-20", "checked": "2026-12-30", "basis": "$0.4314 + $0.5135 ordinary at $1.2718; $0.8143 + $0.6866 specials left out", "source": "https://cdn.plus500.com/Media/Investors/Reports/Plus500_Preliminary_Results_FY2025.pdf"}
+  ]
+}

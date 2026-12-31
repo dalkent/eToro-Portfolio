@@ -751,7 +751,7 @@ def generate_markdown(stocks, tracker_date):
     w("*Not financial advice. These are my personal views based on my own valuation models. "
       "Always do your own research before investing.*")
     w("")
-    w("*Neil Daley - CFA Charterholder - "
+    w("*Neil Daley, PhD. Passed all three levels of the CFA Program. "
       "[eToro](https://www.etoro.com/people/dalkent13) - "
       "[X/Twitter](https://x.com/Dalkent13)*")
 

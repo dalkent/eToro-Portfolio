@@ -104,7 +104,7 @@ def main():
             else:
                 explicit_count += 1
             examples.setdefault(archetype_name, []).append(ticker)
-        elif method in ("primary", "fallback", "skip", "No Valuation", "Analyst Consensus"):
+        elif method.split("(")[0] in ("primary", "fallback", "skip", "No Valuation", "Analyst Consensus"):
             legacy_count += 1
     for arch, count in archetype_counter.most_common():
         sample = ", ".join(examples[arch][:5])

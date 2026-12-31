@@ -28,7 +28,9 @@ ORDER = ["Strong Sell", "Sell", "Fair Value", "Buy", "Strong Buy"]
 
 
 def raw_signal(vr):
-    """Signal from the value ratio alone, no cap. None -> 'N/A'."""
+    """Signal from the value ratio alone, no cap. None -> 'N/A'.
+    Rounded to the 2 decimals every output shows, so a ratio displayed as 1.25
+    is always a Strong Buy (OSB.L at 1.2466 was 1.25 and Buy, 2026-12-30)."""
     if vr is None:
         return "N/A"
     try:
@@ -37,6 +39,7 @@ def raw_signal(vr):
         return "N/A"
     if vr != vr:          # NaN
         return "N/A"
+    vr = round(vr, 2)
     if vr >= STRONG_BUY: return "Strong Buy"
     if vr >= BUY:        return "Buy"
     if vr >= FAIR:       return "Fair Value"
@@ -101,7 +104,8 @@ def signal(vr, method=None, ticker=None):
 
 # ── Earnings safeguard (shared, 2026-11-09) ─────────────────────────────────
 # One rule for the non-financial EPV and the financial EPS components.
-# EPS is dropped when trailing EPS is zero/negative, or when forward / trailing
+# EPS is dropped when trailing or forward EPS is zero/negative (forward since
+# 2026-12-30: a forecast loss used to fall back to trailing EPS), or when forward / trailing
 # EPS falls outside EPS_GUARD_LOW..EPS_GUARD_HIGH. The keep/drop rule is
 # unchanged from 2026-10-14. New: a ratio within EPS_GUARD_BAND (10%) of either
 # edge (0.45-0.55x, 1.8-2.2x) is flagged "EPS near guard" in Investigate,
@@ -125,9 +129,9 @@ def eps_guard(fwd_eps, trail_eps):
     ratio is forward / trailing EPS when both are positive, else None.
     near is True when ratio lies within EPS_GUARD_BAND of either edge."""
     t, f = _num(trail_eps), _num(fwd_eps)
-    if t is not None and t <= 0:
+    if (t is not None and t <= 0) or (f is not None and f <= 0):
         return False, None, False
-    if f is not None and f > 0 and t is not None and t > 0:
+    if f is not None and t is not None:
         r = f / t
         keep = EPS_GUARD_LOW <= r <= EPS_GUARD_HIGH
         near = any(e * (1 - EPS_GUARD_BAND) <= r <= e * (1 + EPS_GUARD_BAND)

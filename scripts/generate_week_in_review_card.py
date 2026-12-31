@@ -3,7 +3,7 @@ card matching the published Daley Valuations editorial style (cream + serif +
 italic accent + dark-navy table header + signal band).
 
 Drives:
-  - Top metadata strip:  NEIL DALEY · PHD · CFA   |   FRIDAY · 8 MAY 2026
+  - Top metadata strip:  NEIL DALEY · PHD   |   FRIDAY · 8 MAY 2026
   - Headline:            "Week in Review" with italic accent on "Review"
   - Italic subtitle:     "FTSE -1.5% · defensives doing the work"
   - 5 KPI cards:         FTSE close · Week move · Strong Buys · Sells · Fair Value
@@ -220,7 +220,7 @@ def main():
 
     # ── Top metadata strip ────────────────────────────────────────────────────
     top_y = FIG_H - 0.55
-    ax.text(0.55, top_y, spaced("NEIL DALEY · PHD · CFA", " "),
+    ax.text(0.55, top_y, spaced("NEIL DALEY · PHD", " "),
             ha="left", va="center",
             fontsize=9.0, color=INK_MUTED,
             family="sans-serif", fontweight="bold")
