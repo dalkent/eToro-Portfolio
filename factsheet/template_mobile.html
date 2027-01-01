@@ -4,117 +4,155 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>FTSE Valuation Portfolio: Mobile Factsheet | Neil Daley</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: 'Georgia', serif; background: #f4f4f0; color: #1a1a1a; font-size: 14px; line-height: 1.5; }
+  body { font-family: 'Inter', Arial, sans-serif; background: #f5f1e7; color: #1a1d23; font-size: 14px; line-height: 1.5; }
 
   .page { width: 100%; max-width: 480px; margin: 0 auto; background: #fff; }
 
   /* Header */
-  .header { background: #1a2e4a; color: #fff; padding: 16px 16px 12px; }
+  .header { background: #1a1d23; color: #fff; padding: 16px 16px 12px; }
   .header h1 { font-size: 20px; font-weight: normal; letter-spacing: 0.3px; margin-bottom: 4px; }
-  .header .subtitle { font-size: 11px; color: #a8bcd0; font-style: italic; line-height: 1.4; margin-bottom: 10px; }
-  .header-meta { display: flex; justify-content: space-between; align-items: flex-end; border-top: 1px solid #2d4a6a; padding-top: 8px; }
-  .header-meta .mgr { font-size: 13px; color: #fff; font-weight: bold; font-family: Arial, sans-serif; }
-  .header-meta .date { font-size: 10px; color: #a8bcd0; font-family: Arial, sans-serif; }
-  .accent-bar { height: 4px; background: linear-gradient(90deg, #c9a84c, #e8d5a3, #c9a84c); }
+  .header .subtitle { font-size: 11px; color: #5a6270; font-style: italic; line-height: 1.4; margin-bottom: 10px; }
+  .header-meta { display: flex; justify-content: space-between; align-items: flex-end; border-top: 1px solid #d6d0bf; padding-top: 8px; }
+  .header-meta .mgr { font-size: 13px; color: #fff; font-weight: bold; font-family: 'Inter', Arial, sans-serif; }
+  .header-meta .date { font-size: 10px; color: #5a6270; font-family: 'Inter', Arial, sans-serif; }
+  .accent-bar { height: 4px; background: linear-gradient(90deg, #b85d19, #b85d19, #b85d19); }
 
   /* Key stats: 2x2 grid on mobile */
-  .key-stats { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #e0e0d8; }
-  .stat-cell { padding: 10px 12px; text-align: center; border-right: 1px solid #e0e0d8; border-bottom: 1px solid #e0e0d8; }
+  .key-stats { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #d6d0bf; }
+  .stat-cell { padding: 10px 12px; text-align: center; border-right: 1px solid #d6d0bf; border-bottom: 1px solid #d6d0bf; }
   .stat-cell:nth-child(2n) { border-right: none; }
   .stat-cell:nth-last-child(-n+2) { border-bottom: none; }
-  .stat-cell .lbl { font-size: 9px; text-transform: uppercase; letter-spacing: 0.8px; color: #888; margin-bottom: 4px; font-family: Arial, sans-serif; }
-  .stat-cell .val { font-size: 22px; color: #1a2e4a; font-weight: bold; font-family: Arial, sans-serif; }
-  .stat-cell .val.pos { color: #2e7d3f; }
-  .stat-cell .val.neg { color: #c0392b; }
-  .stat-cell .sub { font-size: 10px; color: #aaa; margin-top: 3px; font-family: Arial, sans-serif; }
+  .stat-cell .lbl { font-size: 9px; text-transform: uppercase; letter-spacing: 0.8px; color: #5a6270; margin-bottom: 4px; font-family: 'Inter', Arial, sans-serif; }
+  .stat-cell .val { font-size: 22px; color: #1a1d23; font-weight: bold; font-family: 'Inter', Arial, sans-serif; }
+  .stat-cell .val.pos { color: #0f766e; }
+  .stat-cell .val.neg { color: #b91c1c; }
+  .stat-cell .sub { font-size: 10px; color: #5a6270; margin-top: 3px; font-family: 'Inter', Arial, sans-serif; }
 
   /* Section */
-  .section { padding: 14px 16px; border-bottom: 1px solid #e0e0d8; }
-  .section-title { font-size: 9px; text-transform: uppercase; letter-spacing: 1px; color: #1a2e4a; border-bottom: 2px solid #c9a84c; padding-bottom: 4px; margin-bottom: 10px; font-family: Arial, sans-serif; font-weight: bold; }
+  .section { padding: 14px 16px; border-bottom: 1px solid #d6d0bf; }
+  .section-title { font-size: 9px; text-transform: uppercase; letter-spacing: 1px; color: #1a1d23; border-bottom: 2px solid #b85d19; padding-bottom: 4px; margin-bottom: 10px; font-family: 'Inter', Arial, sans-serif; font-weight: bold; }
 
   /* Bio */
   .bio-block { display: flex; gap: 12px; margin-bottom: 12px; }
-  .bio-initials { width: 48px; height: 48px; background: #1a2e4a; color: #c9a84c; font-size: 16px; font-weight: bold; display: flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 3px; font-family: Arial, sans-serif; }
-  .bio-text { font-size: 12px; color: #333; line-height: 1.6; }
-  .bio-text strong { color: #1a2e4a; font-size: 13px; }
-  .cta-box { background: #f0f4f8; border-left: 3.5px solid #1a2e4a; padding: 10px 12px; font-size: 12px; font-family: Arial, sans-serif; color: #444; line-height: 1.7; }
-  .cta-box b { color: #1a2e4a; }
+  .bio-initials { width: 48px; height: 48px; background: #1a1d23; color: #b85d19; font-size: 16px; font-weight: bold; display: flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 3px; font-family: 'Inter', Arial, sans-serif; }
+  .bio-text { font-size: 12px; color: #1a1d23; line-height: 1.6; }
+  .bio-text strong { color: #1a1d23; font-size: 13px; }
+  .cta-box { background: #ffffff; border-left: 3.5px solid #1a1d23; padding: 10px 12px; font-size: 12px; font-family: 'Inter', Arial, sans-serif; color: #1a1d23; line-height: 1.7; }
+  .cta-box b { color: #1a1d23; }
 
   /* Chart */
-  .chart-legend { display: flex; gap: 14px; margin-bottom: 10px; font-family: Arial, sans-serif; font-size: 10px; flex-wrap: wrap; }
+  .chart-legend { display: flex; gap: 14px; margin-bottom: 10px; font-family: 'Inter', Arial, sans-serif; font-size: 10px; flex-wrap: wrap; }
   .legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 5px; flex-shrink: 0; }
   .legend-item { display: flex; align-items: center; }
   .chart-wrap img { width: 100%; height: auto; display: block; }
 
   /* Heatmap - scrollable on mobile */
   .heatmap-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-bottom: 4px; }
-  .heatmap { border-collapse: collapse; font-family: Arial, sans-serif; font-size: 9px; min-width: 380px; width: 100%; }
-  .heatmap th { background: #1a2e4a; color: #fff; padding: 3px 2px; text-align: center; font-weight: normal; font-size: 8px; }
-  .heatmap td { padding: 3px 2px; text-align: center; border: 1px solid #e0e0d8; font-size: 8px; }
-  .heatmap td.yr { font-weight: bold; background: #f5f5f0; color: #1a2e4a; text-align: left; padding-left: 5px; }
-  .heatmap td.ann { font-weight: bold; background: #eef2f7; color: #1a2e4a; }
-  .h5p{background:#1a6e2e;color:#fff} .h2p{background:#4caf50;color:#fff} .h0p{background:#a5d6a7}
-  .h0n{background:#ef9a9a} .h2n{background:#e53935;color:#fff} .h5n{background:#8b0000;color:#fff}
-  .hna{background:#f5f5f0;color:#ccc}
+  .heatmap { border-collapse: collapse; font-family: 'Inter', Arial, sans-serif; font-size: 9px; min-width: 380px; width: 100%; }
+  .heatmap th { background: #1a1d23; color: #fff; padding: 3px 2px; text-align: center; font-weight: normal; font-size: 8px; }
+  .heatmap td { padding: 3px 2px; text-align: center; border: 1px solid #d6d0bf; font-size: 8px; }
+  .heatmap td.yr { font-weight: bold; background: #f5f1e7; color: #1a1d23; text-align: left; padding-left: 5px; }
+  .heatmap td.ann { font-weight: bold; background: #e7e6d6; color: #1a1d23; }
+  .h5p{background:#0f766e;color:#fff} .h2p{background:#86c5bd;color:#1a1d23} .h0p{background:#d5eae6;color:#1a1d23}
+  .h0n{background:#fee2e2;color:#1a1d23} .h2n{background:#f0a8a3;color:#1a1d23} .h5n{background:#b91c1c;color:#fff}
+  .hna{background:#f5f1e7;color:#ccc}
 
   /* Risk grid */
   .risk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 4px; }
-  .risk-item { background: #f5f5f0; padding: 10px 10px; border-left: 3px solid #c9a84c; }
-  .risk-item .rl { font-family: Arial, sans-serif; font-size: 9px; text-transform: uppercase; color: #888; margin-bottom: 3px; }
-  .risk-item .rv { font-size: 18px; font-weight: bold; color: #1a2e4a; font-family: Arial, sans-serif; }
-  .risk-item .rn { font-size: 9px; color: #aaa; font-family: Arial, sans-serif; }
+  .risk-item { background: #f5f1e7; padding: 10px 10px; border-left: 3px solid #b85d19; }
+  .risk-item .rl { font-family: 'Inter', Arial, sans-serif; font-size: 9px; text-transform: uppercase; color: #5a6270; margin-bottom: 3px; }
+  .risk-item .rv { font-size: 18px; font-weight: bold; color: #1a1d23; font-family: 'Inter', Arial, sans-serif; }
+  .risk-item .rn { font-size: 9px; color: #5a6270; font-family: 'Inter', Arial, sans-serif; }
 
   /* Philosophy */
-  .strategy-text { font-size: 13px; line-height: 1.6; color: #333; margin-bottom: 10px; }
-  .highlight-box { background: #f0f4f8; border-left: 3.5px solid #1a2e4a; padding: 10px 12px; font-size: 12px; font-family: Arial, sans-serif; color: #444; margin-bottom: 10px; line-height: 1.6; }
-  .highlight-box b { color: #1a2e4a; }
+  .strategy-text { font-size: 13px; line-height: 1.6; color: #1a1d23; margin-bottom: 10px; }
+  .highlight-box { background: #ffffff; border-left: 3.5px solid #1a1d23; padding: 10px 12px; font-size: 12px; font-family: 'Inter', Arial, sans-serif; color: #1a1d23; margin-bottom: 10px; line-height: 1.6; }
+  .highlight-box b { color: #1a1d23; }
 
   /* Benchmark table */
-  .bench-table { width: 100%; border-collapse: collapse; font-family: Arial, sans-serif; font-size: 12px; margin-bottom: 6px; }
-  .bench-table th { background: #1a2e4a; color: #fff; padding: 6px 8px; font-weight: normal; font-size: 11px; text-align: center; }
+  .bench-table { width: 100%; border-collapse: collapse; font-family: 'Inter', Arial, sans-serif; font-size: 12px; margin-bottom: 6px; }
+  .bench-table th { background: #1a1d23; color: #fff; padding: 6px 8px; font-weight: normal; font-size: 11px; text-align: center; }
   .bench-table th:first-child { text-align: left; }
-  .bench-table td { padding: 7px 8px; border-bottom: 1px solid #f0f0ea; text-align: center; }
+  .bench-table td { padding: 7px 8px; border-bottom: 1px solid #d6d0bf; text-align: center; }
   .bench-table td:first-child { font-weight: bold; text-align: left; }
-  .bench-table tr:nth-child(even) td { background: #f9f9f6; }
-  .bench-table tr:last-child td { background: #1a2e4a; color: #fff; font-weight: bold; }
-  .bench-table tr:last-child td:first-child { color: #c9a84c; }
-  .pos { color: #2e7d3f; } .neg { color: #c0392b; }
+  .bench-table tr:nth-child(even) td { background: #f5f1e7; }
+  .bench-table tr:last-child td { background: #1a1d23; color: #fff; font-weight: bold; }
+  .bench-table tr:last-child td:first-child { color: #b85d19; }
+  .pos { color: #0f766e; } .neg { color: #b91c1c; }
 
   /* Asset allocation pie */
   .pie-wrap { display: flex; gap: 16px; align-items: center; margin-bottom: 10px; }
   .pie-canvas-wrap { width: 120px; flex-shrink: 0; }
   .pie-canvas-wrap img { width: 120px; height: 120px; }
-  .pie-legend { font-family: Arial, sans-serif; font-size: 11px; }
+  .pie-legend { font-family: 'Inter', Arial, sans-serif; font-size: 11px; }
   .pie-legend-row { display: flex; align-items: center; margin-bottom: 6px; }
   .pie-dot { width: 10px; height: 10px; border-radius: 2px; margin-right: 7px; flex-shrink: 0; }
 
   /* Sector allocation */
-  .alloc-row { display: flex; align-items: center; margin-bottom: 8px; font-family: Arial, sans-serif; font-size: 12px; }
-  .alloc-label { width: 130px; color: #444; flex-shrink: 0; font-size: 11px; }
-  .alloc-bar-wrap { flex: 1; background: #e8e8e0; height: 10px; border-radius: 2px; margin: 0 8px; }
-  .alloc-bar { height: 10px; border-radius: 2px; background: #1a2e4a; }
-  .alloc-pct { width: 34px; text-align: right; font-weight: bold; color: #1a2e4a; font-size: 12px; }
+  .alloc-row { display: flex; align-items: center; margin-bottom: 8px; font-family: 'Inter', Arial, sans-serif; font-size: 12px; }
+  .alloc-label { width: 130px; color: #1a1d23; flex-shrink: 0; font-size: 11px; }
+  .alloc-bar-wrap { flex: 1; background: #e7e6d6; height: 10px; border-radius: 2px; margin: 0 8px; }
+  .alloc-bar { height: 10px; border-radius: 2px; background: #1a1d23; }
+  .alloc-pct { width: 34px; text-align: right; font-weight: bold; color: #1a1d23; font-size: 12px; }
 
   /* Holdings */
-  .hold-table { width: 100%; border-collapse: collapse; font-family: Arial, sans-serif; font-size: 12px; }
-  .hold-table th { background: #1a2e4a; color: #fff; padding: 6px 8px; font-weight: normal; font-size: 11px; text-align: left; }
+  .hold-table { width: 100%; border-collapse: collapse; font-family: 'Inter', Arial, sans-serif; font-size: 12px; }
+  .hold-table th { background: #1a1d23; color: #fff; padding: 6px 8px; font-weight: normal; font-size: 11px; text-align: left; }
   .hold-table th:not(:first-child) { text-align: center; }
-  .hold-table td { padding: 7px 8px; border-bottom: 1px solid #f0f0ea; }
+  .hold-table td { padding: 7px 8px; border-bottom: 1px solid #d6d0bf; }
   .hold-table td:not(:first-child) { text-align: center; }
-  .hold-table tr:nth-child(even) td { background: #f9f9f6; }
+  .hold-table tr:nth-child(even) td { background: #f5f1e7; }
 
-  .note-text { font-size: 9px; color: #aaa; font-family: Arial, sans-serif; margin-top: 5px; }
+  .note-text { font-size: 9px; color: #5a6270; font-family: 'Inter', Arial, sans-serif; margin-top: 5px; }
 
   /* Footer */
-  .footer-section { padding: 10px 16px; border-top: 1px solid #e0e0d8; }
-  .disclaimer { font-size: 9.5px; color: #888; font-family: Arial, sans-serif; line-height: 1.5; }
-  .footer { background: #1a2e4a; color: #a8bcd0; padding: 10px 16px; font-family: Arial, sans-serif; font-size: 10px; line-height: 1.8; }
-  .footer a { color: #c9a84c; text-decoration: none; }
+  .footer-section { padding: 10px 16px; border-top: 1px solid #d6d0bf; }
+  .disclaimer { font-size: 9.5px; color: #5a6270; font-family: 'Inter', Arial, sans-serif; line-height: 1.5; }
+  .footer { background: #1a1d23; color: #5a6270; padding: 10px 16px; font-family: 'Inter', Arial, sans-serif; font-size: 10px; line-height: 1.8; }
+  .footer a { color: #b85d19; text-decoration: none; }
   .footer-links { display: flex; gap: 16px; margin-top: 4px; }
   a.plain { color: inherit; text-decoration: none; }
-  .cta-box a { color: #1a2e4a; text-decoration: underline; text-decoration-color: #c9a84c; text-underline-offset: 2px; }
+  .cta-box a { color: #1a1d23; text-decoration: underline; text-decoration-color: #b85d19; text-underline-offset: 2px; }
+
+  /* Brand refresh 2027 */
+  body { font-variant-numeric: lining-nums; }
+  .header h1 { font-family: 'Source Serif 4', Georgia, serif; font-weight: 600; letter-spacing: -0.2px; font-size: 26px; line-height: 1.15; }
+  .subtitle { font-style: normal !important; }
+  body, .page { background: #f5f1e7 !important; }
+  .header { background: #f5f1e7; color: #1a1d23; }
+  .header .mgr { color: #1a1d23 !important; }
+  .accent-bar { background: #b85d19; height: 3px; }
+  .chart-wrap img, .pie-canvas-wrap img { mix-blend-mode: multiply; }
+  .heatmap th, .bench-table th, .hold-table th { background: #e7e6d6; color: #1a1d23; font-weight: 600; }
+  .bench-table tr.si td, .bench-table tbody tr:last-child td { background: #e7e6d6 !important; color: #1a1d23 !important; }
+  .bench-table td, .hold-table td { background: #fff; }
+  .alloc-bar-wrap { background: #e7e6d6; }
+  .footer, .footer a { color: #f5f1e7; }
+  .stat-cell .val, .risk-item .rv { font-family: 'Source Serif 4', Georgia, serif; font-weight: 700; }
+  .stat-cell .lbl, .risk-item .rl { text-transform: none; letter-spacing: 0; }
+  .section-title { font-family: 'Source Serif 4', Georgia, serif; text-transform: none; letter-spacing: 0; font-size: 15px; line-height: 1.2; color: #1a1d23; border-bottom: 1.5px solid #b85d19; }
+  .bio-initials { background: none; }
+  .bio-initials img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 3px; }
+  .highlight-box, .cta-box { border-left: 0; border-radius: 4px; }
+  .risk-item { border-left: 0; background: #fff; border-radius: 4px; }
+  .cta-box a { text-decoration-color: #b85d19; }
+  .alloc-bar, .alloc-bar-wrap { border-radius: 0; }
+  .pie-legend-row b { margin-right: 4px; }
+  table { font-variant-numeric: lining-nums tabular-nums; }
+  .hna { background: #f5f1e7; }
+  @media print { nav[aria-label^="Daley"] { display: none !important; } }
+  .stat-cell .lbl, .stat-cell .sub { font-size: 13px; }
+  .stat-cell .val { font-size: 28px; line-height: 1.15; }
+  .section-title { font-size: 20px; }
+  .risk-item .rl, .risk-item .rn, .chart-legend, .subtitle { font-size: 12.5px !important; }
+  .risk-item .rv { font-size: 22px; }
+  .note-text, .disclaimer { font-size: 11.5px; }
+  .heatmap, .heatmap th, .heatmap td { font-size: 9.5px; }
+  .header-meta .date { font-size: 12px; }
 </style>
 </head>
 <body>
@@ -162,10 +200,10 @@
   <div class="section">
     <div class="section-title">Portfolio Manager</div>
     <div class="bio-block">
-      <div class="bio-initials">ND</div>
+      <div class="bio-initials"><img src="data:image/jpeg;base64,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" alt="Neil Daley"></div>
       <div class="bio-text">
         <strong>Neil Daley, PhD</strong><br>
-        20+ years in finance. Passed all three levels of the CFA Program. Proprietary DCF, DDM &amp; EPV models covering 100+ FTSE stocks. Publishes weekly on <em>Daley Valuations</em> (Substack).
+        20+ years in finance. Passed all three levels of the CFA Program. Proprietary DCF, DDM &amp; EPV models covering 135+ FTSE stocks. Publishes weekly on <em>Daley Valuations</em> (Substack).
       </div>
     </div>
     <div class="cta-box">
@@ -179,9 +217,9 @@
   <div class="section">
     <div class="section-title">Portfolio Growth vs Benchmark (Rebased to 100)</div>
     <div class="chart-legend">
-      <div class="legend-item"><span class="legend-dot" style="background:#1a2e4a"></span> FTSE Valuation Portfolio</div>
-      <div class="legend-item"><span class="legend-dot" style="background:#c9a84c"></span> S&amp;P 500 TR</div>
-      <div class="legend-item"><span class="legend-dot" style="background:#6a8aaa"></span> FTSE 100 TR</div>
+      <div class="legend-item"><span class="legend-dot" style="background:#b85d19"></span> FTSE Valuation Portfolio</div>
+      <div class="legend-item"><span class="legend-dot" style="background:#1a1d23"></span> S&amp;P 500 TR</div>
+      <div class="legend-item"><span class="legend-dot" style="background:#5a6270"></span> FTSE 100 TR</div>
     </div>
     <div class="chart-wrap">
       <img src="{{GROWTH_IMG}}" style="width:100%;height:auto;" alt="Portfolio Growth Chart">
@@ -206,7 +244,7 @@
         </tbody>
       </table>
     </div>
-    <p class="note-text">Source: eToro. USD returns. *2022 partial year ({{PARTIAL_2022}}). {{LAST_YEAR}} to {{DATA_TO_SHORT}}.</p>
+    <p class="note-text">Source: eToro. USD returns. *2022 partial year ({{PARTIAL_2022}}). {{LAST_YEAR}} to {{DATA_TO_SHORT}}. I changed my approach in mid 2023, so the years since are the better guide.</p>
   </div>
 
   <!-- RISK METRICS -->
@@ -243,12 +281,12 @@
       <p>Managed using a systematic valuation framework with full skin in the game, using the same approach applied to professional strategy work. Every position is backed by a three-model blend calibrated to sector characteristics.</p>
     </div>
     <div class="highlight-box">
-      <b>Valuation:</b> DCF, DDM &amp; EPV across 100+ FTSE stocks. Bought at a discount to intrinsic value, sold at fair value, never on momentum.<br>
+      <b>Valuation:</b> DCF, DDM &amp; EPV across 135+ FTSE stocks. Bought at a discount to intrinsic value, sold at fair value, never on momentum.<br>
       <b>Signals:</b> Strong Buy at Value Ratio ≥1.25 (target 25%+ above price), Buy ≥1.10, Fair Value ≥0.90, Sell ≥0.75, Strong Sell below.<br>
       <b>Positioning:</b> Position size scales with the signal. Profits are taken as prices reach fair value. Assumptions: Risk-free 5.4% UK / 4.9% US | ERP 5.0% | Terminal growth 2.5%.
     </div>
-    <div class="highlight-box" style="background:#eef4ee; border-color:#2e7d3f;">
-      <b style="color:#2e7d3f;">Track record:</b> {{SI_PORT}} since {{START_MONTH}} vs {{SI_SPX}} S&amp;P 500 and {{SI_FTSE}} FTSE 100. Model-driven and fully transparent, published weekly on <em>Daley Valuations</em> (Substack).
+    <div class="highlight-box" style="background:#ffffff; border-color:#0f766e;">
+      <b style="color:#0f766e;">Track record:</b> {{SI_PORT}} since {{START_MONTH}} vs {{SI_SPX}} S&amp;P 500 and {{SI_FTSE}} FTSE 100. Model-driven and fully transparent, published weekly on <em>Daley Valuations</em> (Substack).
     </div>
   </div>
 
@@ -262,7 +300,7 @@
       <tbody>{{BENCH_ROWS}}
       </tbody>
     </table>
-    <p class="note-text">Total return (dividends reinvested), via SPY and ISF ETFs. *Partial year ({{PARTIAL_2022}} 2022). Since Inception = {{START_MONTH}} to {{DATA_TO}}. Portfolio: eToro.</p>
+    <p class="note-text">Total return (dividends reinvested), via SPY and ISF ETFs. *Partial year ({{PARTIAL_2022}} 2022). Since Inception = {{START_MONTH}} to {{DATA_TO}}. Portfolio: eToro. I changed my approach in mid 2023, so the years since are the better guide.</p>
   </div>
 
   <!-- ASSET ALLOCATION -->

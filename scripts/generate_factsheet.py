@@ -72,10 +72,11 @@ DRAFT_NAMES = {"desktop": "Dalkent13_Factsheet_DRAFT.html",
 RISK_FREE = 0.049            # shown on the Factsheet as "vs 4.9% risk-free"
 SPX, FTSE = "SPY", "ISF.L"   # total-return proxies (dividends reinvested)
 
-NAVY, GOLD, STEEL = "#1a2e4a", "#c9a84c", "#6a8aaa"
-ASSET_COLOURS = [("UK Equities", NAVY), ("US Equities", "#3a6ea5"),
-                 ("Corp Bond ETF", GOLD), ("Crypto (BTC)", "#8b6914"),
-                 ("International", STEEL), ("Cash", "#c8c8c0")]
+# Brand Identity v2. Chart lines: portfolio copper, S&P 500 graphite (dashed), FTSE 100 slate (dotted).
+COPPER, INK, SLATE = "#b85d19", "#1a1d23", "#5a6270"
+ASSET_COLOURS = [("UK Equities", INK), ("US Equities", SLATE),
+                 ("Corp Bond ETF", COPPER), ("Crypto (BTC)", "#e0a77c"),
+                 ("International", "#b4bac3"), ("Cash", "#d6d0bf")]
 # US-listed holdings that are not US companies (shown as "International").
 # Add new ones here when bought. Everything else on NYSE/NASDAQ = US Equities.
 INTERNATIONAL_US_LISTED = {"UMC", "SHOP", "ONON"}
@@ -256,8 +257,8 @@ def compute_metrics(r: pd.Series, b: pd.DataFrame) -> dict:
 
 # ── holdings ───────────────────────────────────────────────────────────────
 def load_holdings() -> dict:
-    cp = json.loads((DATA_DIR / "combined_portfolio.json").read_text())
-    master = json.loads((DATA_DIR / "etoro_master.json").read_text())
+    cp = json.loads((DATA_DIR / "combined_portfolio.json").read_text(encoding="utf-8"))
+    master = json.loads((DATA_DIR / "etoro_master.json").read_text(encoding="utf-8"))
     tick = {o["eToro Ticker"]: o for o in master["sheets"]["tickers"]["objects"]}
     port = {o["eToro Ticker"]: o for o in master["sheets"]["portfolio"]["objects"]}
     H = [h for h in cp["holdings"] if h.get("broker") == "eToro"]
@@ -327,8 +328,7 @@ def growth_chart(r: pd.Series, b: pd.DataFrame, base_month: str) -> str:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.ticker import MultipleLocator
-    plt.rcParams["font.family"] = "sans-serif"
-    plt.rcParams["font.sans-serif"] = ["Helvetica Neue", "Helvetica", "Arial", "DejaVu Sans"]
+    import brand_2027  # loads the kit fonts and sets Inter for chart text
 
     x = [month_end(base_month)] + [month_end(m) for m in r.index]
     def idx(s):
@@ -339,10 +339,10 @@ def growth_chart(r: pd.Series, b: pd.DataFrame, base_month: str) -> str:
     fig.subplots_adjust(left=0.035, right=0.985, top=0.96, bottom=0.09)
     lo = 25 * np.floor((min(p.min(), s.min(), f.min()) - 5) / 25) - 5
     hi = max(p.max(), s.max(), f.max()) + 6
-    ax.fill_between(x, lo, p, color=NAVY, alpha=0.08, lw=0)
-    ax.plot(x, f, color=STEEL, lw=2.4, ls=(0, (1, 1.6)), dash_capstyle="round")
-    ax.plot(x, s, color=GOLD, lw=2.4, ls=(0, (5, 3)))
-    ax.plot(x, p, color=NAVY, lw=2.8, solid_joinstyle="round")
+    ax.fill_between(x, lo, p, color=COPPER, alpha=0.08, lw=0)
+    ax.plot(x, f, color=SLATE, lw=2.4, ls=(0, (1, 1.6)), dash_capstyle="round")
+    ax.plot(x, s, color=INK, lw=2.4, ls=(0, (5, 3)))
+    ax.plot(x, p, color=COPPER, lw=2.8, solid_joinstyle="round")
     ax.set_ylim(lo, hi)
     ax.set_xlim(x[0] - pd.Timedelta(days=10), x[-1] + pd.Timedelta(days=10))
     ax.yaxis.set_major_locator(MultipleLocator(25))
@@ -415,9 +415,9 @@ def bench_rows(m: dict, variant: str, ind: str) -> str:
             f'<td class="{cls(a[k])}">{pct(a[k])}</td>' for k in ("port", "spx", "ftse")) + "</tr>")
     si = (pct(m["total"]), pct(m["si_spx"]), pct(m["si_ftse"]))
     if variant == "desktop":
-        out.append(f'{ind}<tr style="background:#1a2e4a;color:#fff;font-weight:bold;">'
-                   f'<td style="color:#c9a84c;">Since Inception</td><td style="color:#4caf50;">{si[0]}</td>'
-                   f'<td style="color:#a8bcd0;">{si[1]}</td><td style="color:#a8bcd0;">{si[2]}</td></tr>')
+        out.append(f'{ind}<tr class="si" style="background:#e7e6d6;color:#fff;font-weight:bold;">'
+                   f'<td style="color:#1a1d23;">Since Inception</td><td style="color:#1a1d23;">{si[0]}</td>'
+                   f'<td style="color:#1a1d23;">{si[1]}</td><td style="color:#1a1d23;">{si[2]}</td></tr>')
     else:
         out.append(f"{ind}<tr><td>Since Inception</td><td>{si[0]}</td><td>{si[1]}</td><td>{si[2]}</td></tr>")
     return "\n" + "\n".join(out)
@@ -460,7 +460,7 @@ def render(variant: str, ctx: dict, m: dict, hold: dict, hist: dict, imgs: dict)
                 SECTOR_ROWS=sector_rows(hold["sectors"], ind["SECTOR"]),
                 HOLD_ROWS=hold_rows(hold["top10"], ind["HOLD"]),
                 GROWTH_IMG=imgs["growth"], ALLOC_IMG=imgs["alloc"])
-    html = TEMPLATES[variant].read_text()
+    html = TEMPLATES[variant].read_text(encoding="utf-8")
     html = re.sub(r"\{\{([A-Z0-9_]+)\}\}", lambda mm: str(vals[mm.group(1)]), html)
     left = re.findall(r"\{\{[A-Z0-9_]+\}\}", html)
     if left:
@@ -511,7 +511,7 @@ def change_note(fs_date: date, drafts: dict[str, str], notes: list[str], m: dict
             out += ["Live file not found in Upload; nothing to compare.", ""]
             continue
         out += [f"Compared with `{live.name}` (modified {datetime.fromtimestamp(live.stat().st_mtime):%d %b %Y}).", ""]
-        old, new = text_lines(live.read_text()), text_lines(html)
+        old, new = text_lines(live.read_text(encoding="utf-8")), text_lines(html)
         sm = difflib.SequenceMatcher(a=old, b=new, autojunk=False)
         n = 0
         for op, i1, i2, j1, j2 in sm.get_opcodes():
@@ -543,7 +543,7 @@ def main() -> int:
                     help="stop before writing anything if eToro revised a past month (scheduled runs)")
     args = ap.parse_args()
 
-    args.inputs_data = json.loads(Path(args.inputs).read_text()) if args.inputs else {}
+    args.inputs_data = json.loads(Path(args.inputs).read_text(encoding="utf-8")) if args.inputs else {}
     fs_date = date.fromisoformat(args.date) if args.date else date.today()
     risk = args.risk_score if args.risk_score is not None else args.inputs_data.get("risk_score")
     if risk is None:
