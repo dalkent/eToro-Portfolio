@@ -534,7 +534,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--month", help="last complete month to include, YYYY-MM (default: month before --date)")
     ap.add_argument("--return", dest="ret", type=float, help="that month's portfolio return in %% (manual override)")
-    ap.add_argument("--risk-score", type=int, help="eToro risk score (1-7)")
+    ap.add_argument("--risk-score", type=int, help="eToro risk score (1-10)")
     ap.add_argument("--inputs", help="JSON with 'gains' (eToro gain/monthly body) and 'risk_score'")
     ap.add_argument("--date", help="Factsheet date, YYYY-MM-DD (default today)")
     ap.add_argument("--out-dir", default=str(UPLOAD_DIR))
