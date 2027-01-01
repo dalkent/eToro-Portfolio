@@ -1,4 +1,4 @@
-"""generate_tracker_images.py — render the 6 PNG tracker tables for Substack.
+"""generate_tracker_images.py - render the 6 PNG tracker tables for Substack.
 
 Reads via daleyvaluations-site/scripts/build_site.py so the universe + filters
 + prices match the live website AND the tracker .md exactly. Writes 6 PNGs to:
@@ -13,7 +13,7 @@ Reads via daleyvaluations-site/scripts/build_site.py so the universe + filters
       06_signal_changes.png           (only if there are changes this week)
 
 Designed to run as part of the Monday 5pm "lock-in" task. Pure-matplotlib so
-it works in any local Python with matplotlib + Pillow available — no
+it works in any local Python with matplotlib + Pillow available - no
 playwright, no chromium, no external HTML→PNG tooling needed.
 
 Usage:
@@ -30,8 +30,8 @@ from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")  # headless / file-only
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import brand_2027 as brand  # sets the fonts and the Agg backend
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 
@@ -41,16 +41,10 @@ SITE_REPO = Path(r"C:\Users\Neil\ClaudeCode\daleyvaluations-site")
 VAULT     = Path(os.environ.get("VAULT_ROOT", r"C:\Users\Neil\My Drive\Daley's Brain"))
 DRAFTS    = VAULT / "Projects" / "eToro & Investing" / "Drafts"
 
-# ── Visual style — matches the playwright-generated tables in archive/unused ──
-SIGNAL_BG = {
-    "Strong Buy":  "#f0fdf4",
-    "Buy":         "#f7fef9",
-    "Fair Value":  "#fefce8",
-    "Sell":        "#fff7ed",
-    "Strong Sell": "#fef2f2",
-}
+# ── Visual style: Brand Identity v2 (see brand_2027.py). Row tints are pale versions of the signal colours ──
+SIGNAL_BG = brand.TINTS
 SIGNAL_LABEL = {
-    # Plain text — matplotlib's default font can't render colour emojis.
+    # Plain text - matplotlib's default font can't render colour emojis.
     # Row tinting (SIGNAL_BG) already conveys the signal visually.
     "Strong Buy":  "Strong Buy",
     "Buy":         "Buy",
@@ -58,16 +52,12 @@ SIGNAL_LABEL = {
     "Sell":        "Sell",
     "Strong Sell": "Strong Sell",
 }
-HEADER_BG  = "#1e293b"
-HEADER_FG  = "white"
-ROW_ALT    = "#f8fafc"
-BORDER     = "#e2e8f0"
-HEATMAP_FG = {
-    1: "#16a34a", 2: "#22c55e", 3: "#ca8a04", 4: "#ea580c", 5: "#dc2626",
-}
-HEATMAP_BG = {
-    1: "#f0fdf4", 2: "#f7fef9", 3: "#fefce8", 4: "#fff7ed", 5: "#fef2f2",
-}
+HEADER_BG  = brand.STONE
+HEADER_FG  = brand.INK
+ROW_ALT    = brand.IVORY
+BORDER     = brand.RULE
+HEATMAP_BG = {i: v[0] for i, v in enumerate(brand.SIGNALS.values(), start=1)}
+HEATMAP_FG = {i: v[1] for i, v in enumerate(brand.SIGNALS.values(), start=1)}
 
 
 # ── Data loading via the site's loader (guarantees consistency) ──────────────
@@ -101,15 +91,15 @@ def load_records():
 
 # ── Formatting helpers ───────────────────────────────────────────────────────
 def fmt_target_pence(v):
-    if v is None: return "—"
+    if v is None: return "-"
     return f"{v * 100:,.1f}p" if v < 50 else f"{v * 100:,.0f}p"
 
 def fmt_price_pence(v):
-    if v is None: return "—"
+    if v is None: return "-"
     return f"{v:,.1f}p" if v < 50 else f"{v:,.0f}p"
 
 def fmt_vr(v):
-    if v is None: return "—"
+    if v is None: return "-"
     return f"{v:.2f}"
 
 
@@ -120,7 +110,7 @@ DPI = 120
 def _make_axes_filling_figure(fig_w_in, fig_h_in):
     """Create a figure whose axes fill the entire figure with NO subplot margins.
 
-    Using fig.add_axes([0, 0, 1, 1]) is essential — plt.subplots() leaves
+    Using fig.add_axes([0, 0, 1, 1]) is essential - plt.subplots() leaves
     ~12.5% margins on each side by default, which causes table column
     coordinates (specified in inches) to misalign with the visible drawing
     area, leading to text overflowing into adjacent columns.
@@ -150,7 +140,7 @@ def render_table(headers, rows, row_signals, output_path,
     """Generic table renderer with auto-sized columns.
 
     Each column is sized to fit its widest cell content at the chosen font.
-    No fixed figure width — the figure expands to fit all data.
+    No fixed figure width - the figure expands to fit all data.
 
     headers: list of column header strings.
     rows: list of [str cells].
@@ -221,9 +211,9 @@ def render_table(headers, rows, row_signals, output_path,
             tx = xs_in[ci] + inner_in if ha == "left" else xs_in[ci + 1] - inner_in
             ax.text(tx, y + row_height_in / 2, str(val),
                     ha=ha, va="center", fontsize=font_size,
-                    color="#0f172a")
+                    color=brand.INK)
 
-    fig.savefig(output_path, dpi=DPI, facecolor="white",
+    fig.savefig(output_path, dpi=DPI, facecolor=brand.IVORY,
                 bbox_inches=None, pad_inches=0)
     plt.close(fig)
     print(f"  Saved: {output_path}")
@@ -282,10 +272,10 @@ def render_heatmap(rows, output_path, title="Sector Heatmap", font_size=11):
                                         facecolor=ROW_ALT if ri % 2 else "#ffffff",
                                         edgecolor=BORDER, linewidth=0.5, zorder=0))
         ax.text(xs_in[0] + 0.10, y + rh / 2, sector,
-                ha="left", va="center", fontsize=font_size, color="#0f172a")
+                ha="left", va="center", fontsize=font_size, color=brand.INK)
         for ci, val in enumerate(counts, start=1):
             if val == 0:
-                bg, fg, weight = "#ffffff", "#cbd5e1", "normal"
+                bg, fg, weight = "#ffffff", brand.MUTED, "normal"
             else:
                 bg = HEATMAP_BG.get(ci, "#fff")
                 fg = HEATMAP_FG.get(ci, "#000")
@@ -298,7 +288,7 @@ def render_heatmap(rows, output_path, title="Sector Heatmap", font_size=11):
             ax.text(cx, y + rh / 2, str(val), ha="center", va="center",
                     fontsize=12, color=fg, fontweight=weight)
 
-    fig.savefig(output_path, dpi=DPI, facecolor="white",
+    fig.savefig(output_path, dpi=DPI, facecolor=brand.IVORY,
                 bbox_inches=None, pad_inches=0)
     plt.close(fig)
     print(f"  Saved: {output_path}")
@@ -366,7 +356,7 @@ def rows_for_full(records):
 
 
 def rows_for_no_signal(records, descending=True):
-    """Format records for a 6-column table (no Signal column — group is uniform)."""
+    """Format records for a 6-column table (no Signal column - group is uniform)."""
     rows = []
     sigs = []
     sorted_recs = sorted(records, key=lambda x: -(x.get("value_ratio") or 0)) if descending \
@@ -456,7 +446,7 @@ def main():
             col_widths=[0.30, 0.10, 0.18, 0.10, 0.10, 0.07, 0.15],
         )
     else:
-        print("  01: no portfolio Strong Buys — skipping")
+        print("  01: no portfolio Strong Buys - skipping")
 
     # 02: Portfolio Remaining (Buy + FV + Sell + SS)
     rows, sigs = rows_for_full(groups["portfolio_remaining"])
@@ -467,7 +457,7 @@ def main():
             col_widths=[0.30, 0.10, 0.18, 0.10, 0.10, 0.07, 0.15],
         )
     else:
-        print("  02: no portfolio remaining rows — skipping")
+        print("  02: no portfolio remaining rows - skipping")
 
     # 03: Beyond portfolio Strong Buys
     rows, sigs = rows_for_no_signal(groups["beyond_sb"])
@@ -478,7 +468,7 @@ def main():
             col_widths=[0.34, 0.12, 0.20, 0.12, 0.12, 0.10],
         )
     else:
-        print("  03: no beyond Strong Buys — skipping")
+        print("  03: no beyond Strong Buys - skipping")
 
     # 04: Beyond portfolio Strong Sells
     rows, sigs = rows_for_no_signal(groups["beyond_ss"], descending=False)
@@ -489,14 +479,14 @@ def main():
             col_widths=[0.34, 0.12, 0.20, 0.12, 0.12, 0.10],
         )
     else:
-        print("  04: no beyond Strong Sells — skipping")
+        print("  04: no beyond Strong Sells - skipping")
 
     # 05: Sector heatmap
     heat = build_heatmap_rows(records)
     if heat:
         render_heatmap(heat, out_dir / "05_sector_heatmap.png")
     else:
-        print("  05: no heatmap data — skipping")
+        print("  05: no heatmap data - skipping")
 
     # 06: Signal changes (only if any)
     rows, sigs = rows_for_signal_changes(groups["signal_changes"])
@@ -508,7 +498,7 @@ def main():
         )
         print(f"  06: {len(rows)} signal changes")
     else:
-        print("  06: no signal changes this week — image skipped intentionally")
+        print("  06: no signal changes this week - image skipped intentionally")
 
     print()
     print(f"Done. Images saved to: {out_dir}")
