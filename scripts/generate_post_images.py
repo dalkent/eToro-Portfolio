@@ -222,13 +222,13 @@ def cover(a):
 
 def brand_files(out):
     out.mkdir(parents=True, exist_ok=True)
-    tag, sub = "100+ FTSE stocks valued every Friday.", "Three valuation models. One signal."
+    tag, sub = "135+ FTSE stocks valued every Friday.", "Three valuation models. One signal."
 
     c = Canvas(1500, 500)                       # X trims the sides and the photo covers bottom left
     c.mark(1244, 66, 112)
     c.text(1356, 262, "Three valuation", 76, heading=True, ha="right")
     c.text(1356, 344, "models. One signal.", 76, heading=True, ha="right")
-    c.text(1356, 410, "100+ FTSE stocks valued every week", 37, ha="right")
+    c.text(1356, 410, "135+ FTSE stocks valued every week", 37, ha="right")
     c.rect(0, 490, 1500, 10, b.COPPER)
     c.save(out / "x-banner-1500x500.png")
 
