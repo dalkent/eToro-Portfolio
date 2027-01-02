@@ -32,8 +32,9 @@ def test_forecast_loss_leaves_no_earnings_value(value):
 
 def test_em_bank_shows_the_rate_it_uses(value):
     hsba, lloy = value(ticker="HSBA.L"), value(ticker="LLOY.L")
-    assert (hsba["Ke"], lloy["Ke"]) == ("11.40%", "10.40%")
-    assert hsba["Int Val PE"] == pytest.approx(1 / 0.114, abs=1e-3)
+    ke = v.RF_UK + v.ERP                                   # beta 1
+    assert (hsba["Ke"], lloy["Ke"]) == (f"{ke + 0.01:.2%}", f"{ke:.2%}")
+    assert hsba["Int Val PE"] == pytest.approx(1 / (ke + 0.01), abs=1e-3)
 
 
 def _with_rate(monkeypatch, info, rate, ocf=200.0):
@@ -85,6 +86,15 @@ def test_sheet_clears_old_values_and_finds_rows_by_yahoo_ticker(value, monkeypat
     ws["D8"], ws["L8"] = 1.147, 2.0446
     monkeypatch.setattr(v, "log", logged.append)
     v.update_assumptions(wb, [good, bad, lost])
-    assert ws["E7"].value == pytest.approx(0.114)
+    assert ws["E7"].value == pytest.approx(v.RF_UK + v.ERP + 0.01)
     assert ws["D8"].value is None and ws["L8"].value is None and ws["N8"].value
     assert any("ZZZ" in m and "WARNING" in m for m in logged)
+
+
+def test_rate_review_values_both_rates_on_one_fetch(value, monkeypatch):
+    import rate_review as rr
+    value(ticker="LLOY.L")                                 # installs the fake data
+    row = {"yf_ticker": "LLOY.L", "etoro_ticker": "LLOY.L", "sector": "", "company": "", "in_portfolio": ""}
+    monkeypatch.setattr(v, "RF_UK", v.RF_UK); monkeypatch.setattr(v, "RF_US", v.RF_US)
+    r = rr.compare(row, (0.054, 0.049), (0.052, 0.052), (FX, EUR))
+    assert r["Target after"] > r["Target before"]

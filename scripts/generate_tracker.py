@@ -742,7 +742,7 @@ def generate_markdown(stocks, tracker_date):
       "Models are blended with sector-specific weights. Banks use DDM + P/B Excess Returns "
       "+ EPS Capitalisation (no DCF).")
     w("")
-    w("**Current parameters:** UK risk-free rate 4.9% | Equity risk premium 5.0% | Terminal growth 2.5%")
+    w("**Current parameters:** UK risk-free rate 5.2% | Equity risk premium 5.0% | Terminal growth 2.5%")
     w("")
     w("Full methodology: [How to Value a Company](https://dalkent13.substack.com/p/how-to-value-a-company)")
     w("")
