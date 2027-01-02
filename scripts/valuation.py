@@ -109,11 +109,12 @@ PE_MULTIPLE      = 15           # conservative normalised P/E for EPV
 # Discount-rate inputs, shared by estimate_wacc() and estimate_ke() so the two
 # can never drift apart. Quarterly review: at each scheduled review rf is set
 # to market (rounded to 0.1pp); between reviews a 0.5pp move triggers an update.
-# Review 2026-11-06: UK 10yr gilt 5.42% (5 Nov), US 10yr Treasury 4.84-4.89%.
-#   Previous: 0.050 UK / 0.046 US (set 2026-07-21: gilt 5.04%, UST 4.60%).
-# ERP held at 5.0%: not trimmed to offset higher rf. Next review: Jan 2027.
-RF_UK            = 0.054        # UK 10yr gilt
-RF_US            = 0.049        # US 10yr Treasury
+# Review 2027-01-02: UK 10yr gilt 5.14-5.16%, US 10yr Treasury 5.21% (31 Dec close).
+#   The gilt sources straddle the 5.1/5.2 rounding line; the cautious side was taken.
+#   Previous: 0.054 UK / 0.049 US (set 2026-11-06: gilt 5.42%, UST 4.84-4.89%).
+# ERP held at 5.0%: not trimmed to offset higher rf. Next review: Apr 2027.
+RF_UK            = 0.052        # UK 10yr gilt
+RF_US            = 0.052        # US 10yr Treasury
 ERP              = 0.05         # equity risk premium
 # Lease-adjusted FCF (2026-10-27). Under IFRS 16 lease principal repayments sit
 # in financing cash flow, so OCF - capex overstated FCF for lease-heavy names
